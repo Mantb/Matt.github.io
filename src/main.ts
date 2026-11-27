@@ -18,7 +18,6 @@ const navPills = Array.from(
 );
 const resetViewBtn = document.getElementById('btn-reset-view');
 const themeToggleBtn = document.getElementById('btn-theme-toggle');
-const muteToggleBtn = document.getElementById('btn-mute-toggle');
 
 let sceneController: RoomSceneController | null = null;
 let hasEnteredRoom = false;
@@ -34,12 +33,6 @@ const syncThemeButton = (mode: ThemeMode): void => {
   if (!themeToggleBtn) return;
   themeToggleBtn.textContent = mode === 'dark' ? 'Night' : 'Day';
   themeToggleBtn.classList.toggle('is-active', mode === 'light');
-};
-
-const syncMuteButton = (muted: boolean): void => {
-  if (!muteToggleBtn) return;
-  muteToggleBtn.textContent = muted ? 'Muted' : 'Audio';
-  muteToggleBtn.classList.toggle('is-active', muted);
 };
 
 const modalController = createModalController({
@@ -81,14 +74,6 @@ const enterRoomAutomatically = (): void => {
   sceneController.playIntro();
 };
 
-const unlockAudioOnFirstGesture = (): void => {
-  if (!sceneController) return;
-  sceneController.startMusic();
-};
-
-window.addEventListener('pointerdown', unlockAudioOnFirstGesture, { once: true });
-window.addEventListener('keydown', unlockAudioOnFirstGesture, { once: true });
-
 if (canvas && isWebGLAvailable()) {
   sceneController = createRoomScene({
     canvas,
@@ -109,13 +94,9 @@ if (canvas && isWebGLAvailable()) {
     onThemeChange: (mode) => {
       syncThemeButton(mode);
     },
-    onMuteChange: (muted) => {
-      syncMuteButton(muted);
-    },
   });
 
   syncThemeButton(sceneController.getTheme());
-  syncMuteButton(sceneController.isMuted());
 }
 
 // HUD actions
@@ -153,11 +134,6 @@ themeToggleBtn?.addEventListener('click', () => {
   sceneController.setTheme(next);
 });
 
-muteToggleBtn?.addEventListener('click', () => {
-  if (!sceneController) return;
-  sceneController.setMuted(!sceneController.isMuted());
-});
-
 // Keyboard shortcuts
 window.addEventListener('keydown', (event: KeyboardEvent) => {
   if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -192,12 +168,6 @@ window.addEventListener('keydown', (event: KeyboardEvent) => {
         modalController.close();
       } else {
         sceneController?.resetView();
-      }
-      break;
-    case 'm':
-    case 'M':
-      if (sceneController) {
-        sceneController.setMuted(!sceneController.isMuted());
       }
       break;
     case 'l':

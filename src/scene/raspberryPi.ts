@@ -246,6 +246,8 @@ export function createRaspberryPiModel(
   );
   group.add(powerPlug);
 
+  // Matte dark USB-C power cable staying above the stool surface, arching cleanly
+  // over the rounded rim (r > 0.69), and tucking behind the dark-gray drawer unit
   const powerCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(
       usbcPortWorldLocal.x,
@@ -253,16 +255,20 @@ export function createRaspberryPiModel(
       usbcPortWorldLocal.z + 0.065,
     ),
     new THREE.Vector3(
-      usbcPortWorldLocal.x - 0.06,
-      0.045,
-      usbcPortWorldLocal.z + 0.2,
+      usbcPortWorldLocal.x - 0.08,
+      0.04,
+      usbcPortWorldLocal.z + 0.12,
     ),
-    new THREE.Vector3(-0.72, 0.03, 0.24),
-    new THREE.Vector3(-0.78, -0.18, 0.12),
-    new THREE.Vector3(-0.80, -0.52, -0.06),
-    new THREE.Vector3(-0.82, -0.68, -0.24),
+    new THREE.Vector3(-0.52, 0.03, 0.12),
+    new THREE.Vector3(-0.64, 0.025, -0.1),
+    new THREE.Vector3(-0.72, 0.015, -0.26),
+    new THREE.Vector3(-0.76, -0.26, -0.36),
+    new THREE.Vector3(-0.76, -0.66, -0.46),
+    new THREE.Vector3(-0.62, -0.712, -0.82),
+    new THREE.Vector3(-0.6, -0.712, -1.08),
+    new THREE.Vector3(-1.08, -0.712, -1.35),
   ]);
-  const powerCableGeo = track(new THREE.TubeGeometry(powerCurve, 36, 0.014, 10, false));
+  const powerCableGeo = track(new THREE.TubeGeometry(powerCurve, 48, 0.014, 10, false));
   const powerCable = new THREE.Mesh(powerCableGeo, cableMat);
   group.add(powerCable);
 

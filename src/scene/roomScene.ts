@@ -5,9 +5,14 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import smokeFragmentShader from '../shaders/smoke/fragment.glsl';
 import smokeVertexShader from '../shaders/smoke/vertex.glsl';
 import type { SectionId } from '../ui/modals';
-import { createStudioAudio } from '../utils/audio';
 import { OrbitControls } from '../utils/OrbitControls.js';
+import { createFrameArtTextures } from './frameArt';
 import { createRaspberryPiModel } from './raspberryPi';
+import {
+  createDioramaGroundBase,
+  createKeyboardKeys,
+  createShelfEmbeddedProps,
+} from './roomProps';
 import { createTerminalScreenTexture } from './screenTexture';
 
 export type ThemeMode = 'dark' | 'light';
@@ -19,18 +24,14 @@ export interface RoomSceneOptions {
   onWebGLError?: () => void;
   onOpenSection?: (section: SectionId, projectId?: string) => void;
   onThemeChange?: (mode: ThemeMode) => void;
-  onMuteChange?: (muted: boolean) => void;
 }
 
 export interface RoomSceneController {
   playIntro: () => void;
-  startMusic: () => void;
   focusSection: (section: SectionId | 'overview') => void;
   resetView: () => void;
   setTheme: (mode: ThemeMode) => void;
   getTheme: () => ThemeMode;
-  setMuted: (muted: boolean) => void;
-  isMuted: () => boolean;
   setInteractionPaused: (paused: boolean) => void;
   setRenderPaused: (paused: boolean) => void;
   dispose: () => void;
@@ -117,17 +118,26 @@ export function isWebGLAvailable(): boolean {
 function createNoopController(): RoomSceneController {
   return {
     playIntro: () => undefined,
-    startMusic: () => undefined,
     focusSection: () => undefined,
     resetView: () => undefined,
     setTheme: () => undefined,
     getTheme: () => 'dark',
-    setMuted: () => undefined,
-    isMuted: () => true,
     setInteractionPaused: () => undefined,
     setRenderPaused: () => undefined,
     dispose: () => undefined,
   };
+}
+
+function isPictureFrameName(name: string): boolean {
+  return (
+    name.startsWith('Plane042') ||
+    name.startsWith('Plane045') ||
+    name.startsWith('Plane047') ||
+    name.startsWith('Plane.042') ||
+    name.startsWith('Plane.045') ||
+    name.startsWith('Plane.047') ||
+    name.includes('Photo Frame')
+  );
 }
 
 function resolveHotspot(objectName: string): HotspotDescriptor | null {
@@ -152,20 +162,24 @@ function resolveHotspot(objectName: string): HotspotDescriptor | null {
   ) {
     return { label: '[1] About Matthaios', section: 'about' };
   }
-  if (
-    objectName === 'Plane.042' ||
-    objectName === 'Plane.045' ||
-    objectName === 'Plane.047'
-  ) {
-    return { label: '[3] Stack & Skills', section: 'skills' };
+  if (isPictureFrameName(objectName)) {
+    return { label: '[1] About / Linux', section: 'about' };
   }
   if (objectName === 'Microphone' || objectName === 'Plane.007') {
     return { label: '[4] Contact', section: 'contact' };
   }
-  if (objectName === 'Piano') {
-    return { label: 'Play Studio Synth' };
-  }
   return null;
+}
+
+function getHotspotForObject(
+  object: THREE.Object3D | undefined,
+): HotspotDescriptor | null {
+  if (!object) return null;
+  return (
+    resolveHotspot(object.name) ??
+    (object.userData.hotspot as HotspotDescriptor | undefined) ??
+    null
+  );
 }
 
 function saveInitialTransform(mesh: THREE.Object3D): void {
@@ -287,8 +301,16 @@ export function createRoomScene(
   stringLight.position.set(-2.5, 5.5, -1.6);
   scene.add(stringLight);
 
-  /** -------------------------- Audio Setup (Muted by Default) -------------------------- */
-  const audio = createStudioAudio();
+  const stringBulbNightColor = new THREE.Color(0xfde68a);
+  const stringBulbDayColor = new THREE.Color(0xe2e8f0);
+  const stringBulbMat = new THREE.MeshStandardMaterial({
+    color: stringBulbNightColor.clone(),
+    emissive: new THREE.Color(0xfbbf24),
+    emissiveIntensity: 1.2,
+    roughness: 0.3,
+    transparent: true,
+    opacity: 1.0,
+  });
 
   /** -------------------------- Loading & Textures -------------------------- */
   const manager = new THREE.LoadingManager();
@@ -305,6 +327,7 @@ export function createRoomScene(
 
   const textureLoader = new THREE.TextureLoader(manager);
   const terminalScreen = createTerminalScreenTexture();
+  const frameArt = createFrameArtTextures();
   const screenMaterial = new THREE.MeshBasicMaterial({
     map: terminalScreen.texture,
   });
@@ -337,6 +360,11 @@ export function createRoomScene(
   /** -------------------------- Room Model & Meshes -------------------------- */
   let chairTop: THREE.Object3D | null = null;
   let roomRoot: THREE.Group | null = null;
+  let keyboardKeysDispose: (() => void) | null = null;
+  let shelfPropsDispose: (() => void) | null = null;
+
+  const dioramaBase = createDioramaGroundBase();
+  scene.add(dioramaBase.group);
 
   const raycasterObjects: THREE.Object3D[] = [];
   const hitboxToObjectMap = new Map<THREE.Object3D, THREE.Object3D>();
@@ -351,7 +379,36 @@ export function createRoomScene(
 
   gltfLoader.load(`${BASE}models/Room_Studio.glb`, (glb) => {
     roomRoot = glb.scene;
-    roomRoot.scale.set(0.96, 0.96, 0.96);
+    glb.scene.updateMatrixWorld(true);
+
+    let keyboardMesh: THREE.Mesh | null = null;
+    let shelfMesh: THREE.Mesh | null = null;
+
+    const hangingPlantMat = new THREE.MeshStandardMaterial({
+      color: 0x3b6e4c,
+      roughness: 0.78,
+      metalness: 0.0,
+    });
+    const hangingPotMat = new THREE.MeshStandardMaterial({
+      color: 0x9c5a3c,
+      roughness: 0.82,
+      metalness: 0.0,
+    });
+    const cactusMat = new THREE.MeshStandardMaterial({
+      color: 0x4b7f52,
+      roughness: 0.74,
+      metalness: 0.0,
+    });
+    const stoneRockMat = new THREE.MeshStandardMaterial({
+      color: 0x6b7280,
+      roughness: 0.88,
+      metalness: 0.02,
+    });
+    const keyboardFrameMat = new THREE.MeshStandardMaterial({
+      color: 0x1b1f27,
+      roughness: 0.55,
+      metalness: 0.12,
+    });
 
     glb.scene.traverse((child) => {
       if (child.name === 'Chair Top') {
@@ -360,6 +417,19 @@ export function createRoomScene(
       }
 
       if (!(child instanceof THREE.Mesh)) return;
+
+      const matName =
+        child.material instanceof THREE.Material ? child.material.name : '';
+
+      // Hide giant white studio cyclorama backdrop so the diorama island & rocks read cleanly
+      if (
+        child.name === 'Plane016' ||
+        child.name === 'Plane.016' ||
+        matName === 'Backdrop'
+      ) {
+        child.visible = false;
+        return;
+      }
 
       // Hide leftover fishbowl glass & bubbles sitting above the wooden stool (Y > 1.22)
       const worldBox = new THREE.Box3().setFromObject(child);
@@ -376,10 +446,32 @@ export function createRoomScene(
         return;
       }
 
-      // Enable soft shadows on all non-glass / non-screen meshes
-      const matName =
-        child.material instanceof THREE.Material ? child.material.name : '';
-      if (child.name === 'Screen') {
+      // Enable soft shadows and restore natural PBR colors on plants, rocks, and keyboard
+      const materialList = Array.isArray(child.material)
+        ? child.material
+        : child.material instanceof THREE.Material
+          ? [child.material]
+          : [];
+      const hasFrameArtMaterial = materialList.some(
+        (m) => m.name in frameArt.byMaterialName,
+      );
+
+      if (hasFrameArtMaterial) {
+        const mapFrameMat = (mat: THREE.Material): THREE.Material => {
+          const artTexture = frameArt.byMaterialName[mat.name];
+          if (!artTexture) return mat;
+          return new THREE.MeshStandardMaterial({
+            map: artTexture,
+            roughness: 0.45,
+            metalness: 0.04,
+          });
+        };
+        child.material = Array.isArray(child.material)
+          ? child.material.map(mapFrameMat)
+          : mapFrameMat(child.material);
+        child.castShadow = true;
+        child.receiveShadow = true;
+      } else if (child.name === 'Screen') {
         child.material = screenMaterial;
         child.castShadow = false;
         child.receiveShadow = false;
@@ -395,13 +487,38 @@ export function createRoomScene(
         child.castShadow = false;
         child.receiveShadow = false;
       } else if (matName === 'Lightbulb top') {
-        child.material = new THREE.MeshStandardMaterial({
-          color: 0xfde68a,
-          emissive: new THREE.Color(0xfbbf24),
-          emissiveIntensity: 1.2,
-          roughness: 0.3,
-        });
+        child.material = stringBulbMat;
+      } else if (matName === 'Hanging Plant') {
+        child.material = hangingPlantMat;
+        child.castShadow = true;
+        child.receiveShadow = true;
+      } else if (child.name === 'Cylinder009' || child.name === 'Cylinder.009') {
+        child.material = hangingPotMat;
+        child.castShadow = true;
+        child.receiveShadow = true;
+      } else if (matName === 'Cactus') {
+        child.material = cactusMat;
+        child.castShadow = true;
+        child.receiveShadow = true;
+      } else if (matName === 'Moss on stone') {
+        child.material = stoneRockMat;
+        child.castShadow = true;
+        child.receiveShadow = true;
+      } else if (
+        child.name === 'Cube003' ||
+        child.name === 'Cube.003' ||
+        matName === 'Keyboard'
+      ) {
+        child.material = keyboardFrameMat;
+        child.castShadow = true;
+        child.receiveShadow = true;
+        if (child.name === 'Cube003' || child.name === 'Cube.003') {
+          keyboardMesh = child;
+        }
       } else {
+        if (child.name === 'Cube027' || child.name === 'Cube.027') {
+          shelfMesh = child;
+        }
         child.castShadow = true;
         child.receiveShadow = true;
       }
@@ -413,19 +530,44 @@ export function createRoomScene(
         smoke.position.set(worldPos.x, worldPos.y + 0.2, worldPos.z);
       }
 
-      const hotspot = resolveHotspot(child.name);
+      const isFrameChild =
+        isPictureFrameName(child.name) ||
+        materialList.some((m) => m.name.includes('Photo Frame'));
+      const hotspot =
+        resolveHotspot(child.name) ??
+        (isFrameChild ? { label: '[1] About / Linux', section: 'about' as SectionId } : null);
       if (hotspot) {
-        saveInitialTransform(child);
+        const targetObj =
+          isFrameChild && child.parent && isPictureFrameName(child.parent.name)
+            ? child.parent
+            : child;
+        saveInitialTransform(targetObj);
+        targetObj.userData.hotspot = hotspot;
         raycasterObjects.push(child);
-        hitboxToObjectMap.set(child, child);
+        hitboxToObjectMap.set(child, targetObj);
       }
     });
 
+    if (keyboardMesh) {
+      const kbBox = new THREE.Box3().setFromObject(keyboardMesh);
+      const keys = createKeyboardKeys(kbBox);
+      glb.scene.add(keys.group);
+      keyboardKeysDispose = keys.dispose;
+    }
+
+    if (shelfMesh) {
+      const shelfBox = new THREE.Box3().setFromObject(shelfMesh);
+      const shelfProps = createShelfEmbeddedProps(shelfBox);
+      glb.scene.add(shelfProps.group);
+      shelfPropsDispose = shelfProps.dispose;
+    }
+
+    roomRoot.scale.set(0.96, 0.96, 0.96);
     scene.add(glb.scene);
   });
 
-  // Procedural 3D Raspberry Pi sitting flush on top of the wooden stool (-0.71, 1.21, 1.14)
-  const raspberryPi = createRaspberryPiModel(new THREE.Vector3(-0.71, 1.21, 1.14));
+  // Procedural 3D Raspberry Pi sitting flush on top of the wooden stool (-0.71, 1.252, 1.14)
+  const raspberryPi = createRaspberryPiModel(new THREE.Vector3(-0.71, 1.252, 1.14));
   raspberryPi.group.traverse((obj) => {
     if (obj instanceof THREE.Mesh) {
       obj.castShadow = true;
@@ -512,7 +654,6 @@ export function createRoomScene(
   let interactionPaused = true;
   let renderPaused = false;
   let touchHappened = false;
-  let pianoNoteCounter = 0;
 
   const clearHoverState = (): void => {
     if (currentHoveredHitbox) {
@@ -531,18 +672,8 @@ export function createRoomScene(
     const object = hitboxToObjectMap.get(hitbox);
     if (!object) return;
 
-    if (object.name === 'Piano') {
-      const pentatonic = [0, 2, 4, 7, 9, 12, 14, 16];
-      const note = pentatonic[pianoNoteCounter % pentatonic.length];
-      pianoNoteCounter += 1;
-      audio.playPianoKey(note);
-      return;
-    }
-
-    const hotspot = resolveHotspot(object.name);
+    const hotspot = getHotspotForObject(object);
     if (!hotspot) return;
-
-    audio.playClick();
 
     if (hotspot.section) {
       options.onOpenSection?.(hotspot.section, hotspot.projectId);
@@ -558,7 +689,7 @@ export function createRoomScene(
 
     if (!interactionPaused && currentHoveredHitbox) {
       const hoveredObj = hitboxToObjectMap.get(currentHoveredHitbox);
-      const hotspot = hoveredObj ? resolveHotspot(hoveredObj.name) : null;
+      const hotspot = getHotspotForObject(hoveredObj);
       if (hotspot) {
         updateTooltip(hotspot.label, e.clientX, e.clientY);
       }
@@ -634,23 +765,35 @@ export function createRoomScene(
     });
 
     gsap.to(lampLight, {
-      intensity: isDark ? 1.4 : 0.25,
+      intensity: isDark ? 1.4 : 0,
       duration: 1.0,
       ease: 'power2.inOut',
     });
 
     gsap.to(stringLight, {
-      intensity: isDark ? 1.1 : 0.2,
+      intensity: isDark ? 1.1 : 0,
+      duration: 1.0,
+      ease: 'power2.inOut',
+    });
+
+    const targetBulbColor = isDark ? stringBulbNightColor : stringBulbDayColor;
+    gsap.to(stringBulbMat.color, {
+      r: targetBulbColor.r,
+      g: targetBulbColor.g,
+      b: targetBulbColor.b,
+      duration: 1.0,
+      ease: 'power2.inOut',
+    });
+
+    gsap.to(stringBulbMat, {
+      emissiveIntensity: isDark ? 1.2 : 0,
+      opacity: isDark ? 1.0 : 0.65,
+      roughness: isDark ? 0.3 : 0.22,
       duration: 1.0,
       ease: 'power2.inOut',
     });
 
     options.onThemeChange?.(mode);
-  };
-
-  const setMuted = (muted: boolean): void => {
-    audio.setMuted(muted);
-    options.onMuteChange?.(muted);
   };
 
   const focusSection = (section: SectionId | 'overview'): void => {
@@ -722,7 +865,7 @@ export function createRoomScene(
           playHoverAnimation(hitObject, true);
         }
 
-        const hotspot = originalObj ? resolveHotspot(originalObj.name) : null;
+        const hotspot = getHotspotForObject(originalObj);
         if (hotspot) {
           document.body.style.cursor = 'pointer';
           updateTooltip(
@@ -746,15 +889,10 @@ export function createRoomScene(
 
   return {
     playIntro,
-    startMusic: () => {
-      audio.unlockAndStart();
-    },
     focusSection,
     resetView: () => focusSection('overview'),
     setTheme,
     getTheme: () => currentTheme,
-    setMuted,
-    isMuted: () => audio.isMuted(),
     setInteractionPaused: (paused: boolean) => {
       interactionPaused = paused;
       controls.enabled = !paused;
@@ -776,9 +914,13 @@ export function createRoomScene(
       renderer.domElement.removeEventListener('touchend', handleTouchEnd);
       renderer.domElement.removeEventListener('click', handleClick);
       window.removeEventListener('resize', handleResize);
-      audio.dispose();
+      dioramaBase.dispose();
+      keyboardKeysDispose?.();
+      shelfPropsDispose?.();
       raspberryPi.dispose();
       terminalScreen.texture.dispose();
+      frameArt.dispose();
+      stringBulbMat.dispose();
       renderer.dispose();
     },
   };
