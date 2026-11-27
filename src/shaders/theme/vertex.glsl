@@ -1,4 +1,5 @@
 varying vec2 vUv;
+varying vec3 vWorldPos;
 
 void main()
 {
@@ -8,4 +9,5 @@ void main()
     gl_Position = projectionPosition;
 
     vUv = uv;
+    vWorldPos = modelPosition.xyz;
 }

@@ -2,7 +2,6 @@ import gsap from 'gsap';
 import * as THREE from 'three';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { PROFILE } from '../data/portfolio';
 import smokeFragmentShader from '../shaders/smoke/fragment.glsl';
 import smokeVertexShader from '../shaders/smoke/vertex.glsl';
 import themeFragmentShader from '../shaders/theme/fragment.glsl';
@@ -10,6 +9,7 @@ import themeVertexShader from '../shaders/theme/vertex.glsl';
 import type { SectionId } from '../ui/modals';
 import { createStudioAudio } from '../utils/audio';
 import { OrbitControls } from '../utils/OrbitControls.js';
+import { createRaspberryPiModel } from './raspberryPi';
 import { createTerminalScreenTexture } from './screenTexture';
 
 export type ThemeMode = 'dark' | 'light';
@@ -19,7 +19,7 @@ export interface RoomSceneOptions {
   onProgress?: (progress: number) => void;
   onLoaded?: () => void;
   onWebGLError?: () => void;
-  onOpenSection?: (section: SectionId) => void;
+  onOpenSection?: (section: SectionId, projectId?: string) => void;
   onThemeChange?: (mode: ThemeMode) => void;
   onMuteChange?: (muted: boolean) => void;
 }
@@ -46,6 +46,7 @@ interface CameraPose {
 interface HotspotDescriptor {
   label: string;
   section?: SectionId;
+  projectId?: string;
   externalUrl?: string;
 }
 
@@ -90,8 +91,15 @@ const HIDDEN_PROP_NAMES = [
   'Flower_',
   'Slipper_',
   'Fish_Fourth',
+  'Fish_Bowl_Glass',
+  'Fish_Bowl_Water',
   'Bubble',
   'Water',
+  'GitHub',
+  'Twitter',
+  'YouTube',
+  'Name_Letter_',
+  'Name_Platform',
 ];
 
 const INTRO_OBJECT_NAMES = [
@@ -100,17 +108,6 @@ const INTRO_OBJECT_NAMES = [
   'My_Work_Button',
   'About_Button',
   'Contact_Button',
-  'GitHub',
-  'YouTube',
-  'Twitter',
-  'Name_Letter_1',
-  'Name_Letter_2',
-  'Name_Letter_3',
-  'Name_Letter_4',
-  'Name_Letter_5',
-  'Name_Letter_6',
-  'Name_Letter_7',
-  'Name_Letter_8',
   'Box_1',
   'Box_2',
   'Box_3',
@@ -120,6 +117,53 @@ const INTRO_OBJECT_NAMES = [
   'Frame_3',
   ...PIANO_KEY_ORDER,
 ];
+
+// Tight world-space boxes for merged-in items to strip from First..Fourth meshes
+const MERGED_REMOVAL_BOXES: readonly THREE.Box3[] = [
+  // Floor rug (Plane.019_Baked) — strictly above floorboards (Y >= 0.535)
+  new THREE.Box3(new THREE.Vector3(0.55, 0.535, -1.42), new THREE.Vector3(2.35, 0.68, 1.50)),
+  // Right-wall poster next to window (Plane.122_Baked)
+  new THREE.Box3(new THREE.Vector3(-1.70, 3.80, -4.26), new THREE.Vector3(-0.20, 4.90, -4.15)),
+  // Windowsill nameplate base & logo (Wooden_Name.001_Baked + League_Logo_Baked)
+  new THREE.Box3(new THREE.Vector3(-0.35, 3.15, -4.50), new THREE.Vector3(2.15, 3.95, -4.08)),
+];
+
+function stripTrianglesInBoxes(
+  mesh: THREE.Mesh,
+  boxes: readonly THREE.Box3[],
+): void {
+  const geometry = mesh.geometry;
+  const posAttr = geometry.getAttribute('position');
+  const indexAttr = geometry.getIndex();
+  if (!posAttr || !indexAttr) return;
+
+  mesh.updateWorldMatrix(true, false);
+  const v0 = new THREE.Vector3();
+  const v1 = new THREE.Vector3();
+  const v2 = new THREE.Vector3();
+  const centroid = new THREE.Vector3();
+  const keptIndices: number[] = [];
+
+  for (let i = 0; i < indexAttr.count; i += 3) {
+    const a = indexAttr.getX(i);
+    const b = indexAttr.getX(i + 1);
+    const c = indexAttr.getX(i + 2);
+
+    v0.fromBufferAttribute(posAttr, a).applyMatrix4(mesh.matrixWorld);
+    v1.fromBufferAttribute(posAttr, b).applyMatrix4(mesh.matrixWorld);
+    v2.fromBufferAttribute(posAttr, c).applyMatrix4(mesh.matrixWorld);
+    centroid.copy(v0).add(v1).add(v2).multiplyScalar(1 / 3);
+
+    if (!boxes.some((box) => box.containsPoint(centroid))) {
+      keptIndices.push(a, b, c);
+    }
+  }
+
+  if (keptIndices.length !== indexAttr.count) {
+    geometry.setIndex(keptIndices);
+    geometry.computeBoundingSphere();
+  }
+}
 
 const ORIGINAL_MESH_HITBOXES = ['Bulb', 'Cactus'];
 
@@ -202,9 +246,16 @@ function createNoopController(): RoomSceneController {
 }
 
 function resolveHotspot(objectName: string): HotspotDescriptor | null {
+  if (objectName.includes('Raspberry_Pi')) {
+    return {
+      label: '[2] Raspberry Pi Node — In Progress',
+      section: 'projects',
+      projectId: 'rpi-embedded-node',
+    };
+  }
   if (objectName.includes('My_Work_Button') || objectName.includes('Screen')) {
     return {
-      label: '[2] Projects — Kernel, Compilers & Systems',
+      label: '[2] Projects — Embedded, Kernel & Systems',
       section: 'projects',
     };
   }
@@ -220,9 +271,6 @@ function resolveHotspot(objectName: string): HotspotDescriptor | null {
     objectName.includes('Frame_3')
   ) {
     return { label: '[3] Stack & Skills', section: 'skills' };
-  }
-  if (objectName.includes('GitHub')) {
-    return { label: 'GitHub @Mantb', externalUrl: PROFILE.github };
   }
   if (PIANO_KEY_ORDER.some((key) => objectName.includes(key))) {
     return { label: 'Play Synth Key' };
@@ -574,9 +622,6 @@ export function createRoomScene(options: RoomSceneOptions): RoomSceneController 
           } else {
             child.scale.set(0, 0, 0);
           }
-          if (introName.startsWith('Name_Letter_')) {
-            child.userData.initialPosition = child.position.clone();
-          }
           break;
         }
       }
@@ -604,6 +649,9 @@ export function createRoomScene(options: RoomSceneOptions): RoomSceneController 
         (Object.keys(textureSetPaths) as TextureSetKey[]).forEach((key) => {
           if (child.name.includes(key)) {
             child.material = roomMaterials[key];
+            if (child.name === key) {
+              stripTrianglesInBoxes(child, MERGED_REMOVAL_BOXES);
+            }
             if (child.name.includes('Fan')) {
               if (child.name.includes('Fan_2') || child.name.includes('Fan_4')) {
                 xAxisFans.push(child);
@@ -638,6 +686,18 @@ export function createRoomScene(options: RoomSceneOptions): RoomSceneController 
 
     scene.add(glb.scene);
   });
+
+  // Procedural 3D Raspberry Pi sitting flush on top of the wooden stool (-0.71, 1.21, 1.14)
+  const studioAmbient = new THREE.AmbientLight(0xf1f5f9, 1.45);
+  const studioKeyLight = new THREE.DirectionalLight(0xfffbeb, 1.65);
+  studioKeyLight.position.set(5, 9, 6);
+  scene.add(studioAmbient, studioKeyLight);
+
+  const raspberryPi = createRaspberryPiModel(new THREE.Vector3(-0.71, 1.21, 1.14));
+  scene.add(raspberryPi.group);
+  scene.add(raspberryPi.hitbox);
+  raycasterObjects.push(raspberryPi.hitbox);
+  hitboxToObjectMap.set(raspberryPi.hitbox, raspberryPi.group);
 
   const createDelayedHitboxes = (): void => {
     objectsNeedingHitboxes.forEach((child) => {
@@ -691,30 +751,8 @@ export function createRoomScene(options: RoomSceneOptions): RoomSceneController 
       '-=0.55',
     );
     animateMeshGroup(['Frame_1', 'Frame_2', 'Frame_3'], '-=0.5');
-    animateMeshGroup(['GitHub', 'YouTube', 'Twitter'], '-=0.55', 0.4);
     animateMeshGroup(['Box_1', 'Box_2', 'Box_3'], '-=0.5');
     animateMeshGroup(['Lamp'], '-=0.5', 0.2);
-
-    // Name letters bounce
-    const lettersTl = gsap.timeline({
-      defaults: { duration: 0.4, ease: 'back.out(1.8)' },
-    });
-    lettersTl.timeScale(0.8);
-    for (let i = 1; i <= 8; i++) {
-      const letter = namedMeshes.get(`Name_Letter_${i}`);
-      if (!letter || !(letter.userData.initialPosition instanceof THREE.Vector3)) {
-        continue;
-      }
-      const baseY = letter.userData.initialPosition.y;
-      lettersTl
-        .to(
-          letter.position,
-          { y: baseY + 0.3, delay: i === 1 ? 0.25 : 0 },
-          i === 1 ? undefined : '-=0.5',
-        )
-        .to(letter.scale, { x: 1, y: 1, z: 1 }, '<')
-        .to(letter.position, { y: baseY }, '>-0.2');
-    }
 
     // Piano keys cascade + delayed hitboxes
     const pianoTl = gsap.timeline({
@@ -818,10 +856,7 @@ export function createRoomScene(options: RoomSceneOptions): RoomSceneController 
         });
       } else if (
         object.name.includes('Contact_Button') ||
-        object.name.includes('My_Work_Button') ||
-        object.name.includes('GitHub') ||
-        object.name.includes('YouTube') ||
-        object.name.includes('Twitter')
+        object.name.includes('My_Work_Button')
       ) {
         gsap.to(object.rotation, {
           x: initialRotation.x + Math.PI / 10,
@@ -830,10 +865,10 @@ export function createRoomScene(options: RoomSceneOptions): RoomSceneController 
         });
       }
 
-      if (object.name.includes('Boba') || object.name.includes('Name_Letter')) {
+      if (object.name.includes('Raspberry_Pi')) {
         gsap.to(object.position, {
-          y: initialPosition.y + 0.2,
-          duration: 0.5,
+          y: initialPosition.y + 0.04,
+          duration: 0.4,
           ease: 'back.out(2)',
         });
       }
@@ -849,10 +884,7 @@ export function createRoomScene(options: RoomSceneOptions): RoomSceneController 
       if (
         object.name.includes('About_Button') ||
         object.name.includes('Contact_Button') ||
-        object.name.includes('My_Work_Button') ||
-        object.name.includes('GitHub') ||
-        object.name.includes('YouTube') ||
-        object.name.includes('Twitter')
+        object.name.includes('My_Work_Button')
       ) {
         gsap.to(object.rotation, {
           x: initialRotation.x,
@@ -861,7 +893,7 @@ export function createRoomScene(options: RoomSceneOptions): RoomSceneController 
         });
       }
 
-      if (object.name.includes('Boba') || object.name.includes('Name_Letter')) {
+      if (object.name.includes('Raspberry_Pi')) {
         gsap.to(object.position, {
           y: initialPosition.y,
           duration: 0.3,
@@ -929,7 +961,7 @@ export function createRoomScene(options: RoomSceneOptions): RoomSceneController 
     audio.playClick();
 
     if (hotspot.section) {
-      options.onOpenSection?.(hotspot.section);
+      options.onOpenSection?.(hotspot.section, hotspot.projectId);
     } else if (hotspot.externalUrl) {
       window.open(hotspot.externalUrl, '_blank', 'noopener,noreferrer');
     }
@@ -1076,6 +1108,7 @@ export function createRoomScene(options: RoomSceneOptions): RoomSceneController 
 
     smokeMaterial.uniforms.uTime.value = elapsedTime;
     terminalScreen.update(elapsedTime);
+    raspberryPi.update(elapsedTime);
     controls.update();
     updateClockHands();
 
@@ -1173,6 +1206,7 @@ export function createRoomScene(options: RoomSceneOptions): RoomSceneController 
       renderer.domElement.removeEventListener('click', handleClick);
       window.removeEventListener('resize', handleResize);
       audio.dispose();
+      raspberryPi.dispose();
       terminalScreen.texture.dispose();
       renderer.dispose();
     },

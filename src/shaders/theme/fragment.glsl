@@ -10,9 +10,38 @@ uniform float uMixRatio;
 uniform int uTextureSet;
 
 varying vec2 vUv;
+varying vec3 vWorldPos;
 
-vec3 gradeStudioColor(vec3 color) {
+bool inBox(vec3 p, vec3 bmin, vec3 bmax) {
+    return all(greaterThanEqual(p, bmin)) && all(lessThanEqual(p, bmax));
+}
+
+bool isHardwareRegion(vec3 p) {
+    // PC tower (widened to cover full chassis)
+    if (inBox(p, vec3(-3.40, 2.90, -4.20), vec3(-1.40, 4.70, -3.05))) return true;
+    // Left drawer unit
+    if (inBox(p, vec3(-3.22, 0.50, 0.40), vec3(-1.76, 2.34, 2.00))) return true;
+    // Office chair (top + base)
+    if (inBox(p, vec3(-1.66, 0.50, -2.66), vec3(0.06, 3.94, -0.98))) return true;
+    // Keyboard body + X-stand
+    if (inBox(p, vec3(-0.98, 0.50, -4.08), vec3(2.62, 2.95, -3.15))) return true;
+    return false;
+}
+
+vec3 gradeStudioColor(vec3 color, vec3 worldPos) {
     float luma = dot(color, vec3(0.299, 0.587, 0.114));
+
+    // Soften dark baked AO shadow on the right wall where the poster was removed
+    if (inBox(worldPos, vec3(-1.75, 3.75, -4.32), vec3(-0.15, 4.95, -4.10))) {
+        float wallLuma = mix(0.18, 0.42, 1.0 - uMixRatio);
+        return vec3(wallLuma * 0.96, wallLuma * 0.97, wallLuma * 1.02);
+    }
+
+    if (isHardwareRegion(worldPos)) {
+        // Sleek matte dark charcoal / slate gray for IT hardware
+        float tone = clamp(luma * 0.42 + 0.025, 0.02, 0.34);
+        return vec3(tone * 0.94, tone * 0.97, tone * 1.04);
+    }
 
     // Neutralize pink/magenta/lavender baked hues into slate & warm wood
     float pinkBias = clamp((color.r - color.g) * 2.4, 0.0, 1.0);
@@ -50,7 +79,7 @@ void main() {
     }
 
     vec3 finalColor = mix(dayColor, nightColor, uMixRatio);
-    finalColor = gradeStudioColor(finalColor);
+    finalColor = gradeStudioColor(finalColor, vWorldPos);
     finalColor = pow(finalColor, vec3(1.0 / 2.2));
 
     gl_FragColor = vec4(finalColor, 1.0);

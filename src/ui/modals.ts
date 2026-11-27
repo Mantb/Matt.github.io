@@ -8,7 +8,7 @@ export interface ModalOptions {
 }
 
 export interface ModalController {
-  open(sectionId: SectionId): void;
+  open(sectionId: SectionId, projectId?: string): void;
   close(): void;
   isOpen(): boolean;
   getCurrentSection(): SectionId | null;
@@ -375,11 +375,18 @@ export function createModalController(options: ModalOptions = {}): ModalControll
   backdrop?.addEventListener('click', handleBackdropClick);
 
   const controller: ModalController = {
-    open(sectionId: SectionId): void {
+    open(sectionId: SectionId, projectId?: string): void {
       if (!backdrop || !container) return;
       if (closeTimer !== null) {
         window.clearTimeout(closeTimer);
         closeTimer = null;
+      }
+
+      if (sectionId === 'projects' && projectId) {
+        const idx = PROJECTS.findIndex((p) => p.id === projectId);
+        if (idx >= 0) {
+          activeProjectIndex = idx;
+        }
       }
 
       currentSection = sectionId;

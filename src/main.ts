@@ -57,8 +57,8 @@ const modalController = createModalController({
   },
 });
 
-const openSection = (sectionId: SectionId): void => {
-  modalController.open(sectionId);
+const openSection = (sectionId: SectionId, projectId?: string): void => {
+  modalController.open(sectionId, projectId);
 };
 
 const enterRoomAutomatically = (): void => {
@@ -103,8 +103,8 @@ if (canvas && isWebGLAvailable()) {
     onLoaded: () => {
       enterRoomAutomatically();
     },
-    onOpenSection: (section) => {
-      openSection(section);
+    onOpenSection: (section, projectId) => {
+      openSection(section, projectId);
     },
     onThemeChange: (mode) => {
       syncThemeButton(mode);
