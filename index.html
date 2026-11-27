@@ -3,18 +3,18 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0b0f14" />
+    <meta name="theme-color" content="#0e1014" />
     <meta
       name="description"
-      content="Interactive 3D developer room portfolio of Matthaios Bonis — Systems & Compiler Engineer building compilers, kernel modules, C++/Rust systems, and low-level tooling."
+      content="Interactive 3D developer studio portfolio of Matthaios Bonis — Systems & Compiler Engineer."
     />
     <title>Matthaios Bonis — Systems &amp; Compiler Engineer</title>
 
-    <!-- Inline SVG >_ Favicon -->
+    <!-- Minimal Inline SVG Favicon -->
     <link
       rel="icon"
       type="image/svg+xml"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b0f14' stroke='%2300ff9c' stroke-width='3'/%3E%3Cpath d='M16 22l12 10-12 10' fill='none' stroke='%2300ff9c' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cline x1='32' y1='42' x2='48' y2='42' stroke='%2338bdf8' stroke-width='4.5' stroke-linecap='round'/%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230e1014' stroke='%23d4a373' stroke-width='3'/%3E%3Cpath d='M16 22l12 10-12 10' fill='none' stroke='%23e5e7eb' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cline x1='32' y1='42' x2='48' y2='42' stroke='%23d4a373' stroke-width='4.5' stroke-linecap='round'/%3E%3C/svg%3E"
     />
 
     <!-- Google Fonts: Inter + JetBrains Mono -->
@@ -29,54 +29,24 @@
   </head>
   <body>
     <!-- 3D WebGL Experience Container -->
-    <div id="experience" aria-label="Interactive 3D Developer Room">
+    <div id="experience" aria-label="Interactive 3D Developer Studio">
       <canvas id="experience-canvas"></canvas>
     </div>
 
-    <!-- Terminal Boot Loading Screen -->
+    <!-- Minimal Fast Loading Overlay (Auto-enters 3D room on completion) -->
     <div id="loading-screen" role="status" aria-live="polite">
-      <div class="boot-window">
-        <div class="boot-titlebar">
-          <div class="boot-dots" aria-hidden="true">
-            <span class="dot dot-red"></span>
-            <span class="dot dot-amber"></span>
-            <span class="dot dot-green"></span>
-          </div>
-          <span class="boot-title">matt@arch-ws:~/room — boot.sh</span>
-          <span class="boot-badge">SYS_INIT</span>
+      <div class="loader-card">
+        <div class="loader-meta">
+          <span class="loader-label">matt.bonis</span>
+          <span id="loading-progress-text" class="loader-pct">0%</span>
         </div>
-
-        <div class="boot-body">
-          <div id="boot-log" class="boot-log">
-            <p class="boot-line"><span class="boot-prompt">[0.000]</span> Initializing WebGL2 / Three.js renderer...</p>
-            <p class="boot-line"><span class="boot-prompt">[0.142]</span> Compiling GLSL CRT &amp; atmosphere shaders...</p>
-            <p class="boot-line"><span class="boot-prompt">[0.318]</span> Mounting workstation geometry &amp; desk peripherals...</p>
-            <p class="boot-line"><span class="boot-prompt">[0.504]</span> Loading compiler &amp; kernel project artifacts...</p>
-          </div>
-
-          <div class="boot-progress-wrap">
-            <div class="boot-progress-meta">
-              <span id="loading-status-text">MOUNTING_ASSETS</span>
-              <span id="loading-progress-text">0%</span>
-            </div>
-            <div class="boot-progress-track">
-              <div id="loading-progress-bar" class="boot-progress-fill" style="width: 0%"></div>
-            </div>
-          </div>
-
-          <div id="boot-actions" class="boot-actions">
-            <button id="enter-room-btn" class="btn btn-primary" type="button" disabled>
-              <span class="btn-prefix">&gt;_</span> Enter Room
-            </button>
-            <button id="enter-muted-btn" class="btn btn-ghost" type="button" disabled>
-              Enter Muted
-            </button>
-          </div>
+        <div class="loader-track">
+          <div id="loading-progress-bar" class="loader-fill" style="width: 0%"></div>
         </div>
       </div>
     </div>
 
-    <!-- Game-Style HUD Overlay -->
+    <!-- Minimal Studio HUD Overlay -->
     <header id="hud" class="hud" hidden>
       <div class="hud-bar">
         <button id="hud-brand-btn" class="hud-brand" type="button" title="Reset Camera">
@@ -87,31 +57,28 @@
 
         <nav class="hud-nav" aria-label="Portfolio sections">
           <button class="hud-nav-pill" type="button" data-section="about">
-            <span class="pill-key">[1]</span> About
+            <span class="pill-key">1</span> About
           </button>
           <button class="hud-nav-pill" type="button" data-section="projects">
-            <span class="pill-key">[2]</span> Projects
+            <span class="pill-key">2</span> Projects
           </button>
           <button class="hud-nav-pill" type="button" data-section="skills">
-            <span class="pill-key">[3]</span> Stack
+            <span class="pill-key">3</span> Stack
           </button>
           <button class="hud-nav-pill" type="button" data-section="contact">
-            <span class="pill-key">[4]</span> Contact
+            <span class="pill-key">4</span> Contact
           </button>
         </nav>
 
         <div class="hud-controls">
           <button id="btn-reset-view" class="hud-ctrl-btn" type="button" title="Reset camera view (R)">
-            Reset View
+            Reset
           </button>
           <button id="btn-theme-toggle" class="hud-ctrl-btn" type="button" title="Toggle Day / Night lighting (L)">
-            Day/Night
+            Night
           </button>
           <button id="btn-mute-toggle" class="hud-ctrl-btn" type="button" title="Toggle ambient audio (M)">
-            Mute
-          </button>
-          <button id="btn-2d-mode" class="hud-ctrl-btn hud-ctrl-accent" type="button" title="Switch to 2D portfolio view">
-            2D Mode
+            Audio
           </button>
         </div>
       </div>
@@ -121,7 +88,7 @@
         <span class="hint-sep">&middot;</span>
         <span>Scroll to zoom</span>
         <span class="hint-sep">&middot;</span>
-        <span>Click glowing stations or press <kbd>1</kbd>-<kbd>4</kbd></span>
+        <span>Click stations or press <kbd>1</kbd>-<kbd>4</kbd></span>
       </div>
     </header>
 
@@ -142,9 +109,6 @@
         aria-labelledby="modal-title"
       ></div>
     </div>
-
-    <!-- 2D Fallback Portfolio Container -->
-    <main id="fallback-2d" class="fallback-2d" hidden></main>
 
     <script type="module" src="/src/main.ts"></script>
   </body>

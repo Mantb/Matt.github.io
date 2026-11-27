@@ -1,5 +1,4 @@
 import gsap from 'gsap';
-import { Howl } from 'howler';
 import * as THREE from 'three';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -9,6 +8,7 @@ import smokeVertexShader from '../shaders/smoke/vertex.glsl';
 import themeFragmentShader from '../shaders/theme/fragment.glsl';
 import themeVertexShader from '../shaders/theme/vertex.glsl';
 import type { SectionId } from '../ui/modals';
+import { createStudioAudio } from '../utils/audio';
 import { OrbitControls } from '../utils/OrbitControls.js';
 import { createTerminalScreenTexture } from './screenTexture';
 
@@ -51,12 +51,8 @@ interface HotspotDescriptor {
 
 const BASE = import.meta.env.BASE_URL;
 
-const DARK_BG_HEX = '#0b0f14';
-const LIGHT_BG_HEX = '#d9cad1';
-
-const BACKGROUND_MUSIC_VOLUME = 0.25;
-const MUSIC_FADE_TIME = 500;
-const PIANO_TIMEOUT = 2000;
+const DARK_BG_HEX = '#0e1014';
+const LIGHT_BG_HEX = '#d6d3cd';
 
 const PIANO_KEY_MAP: Record<string, string> = {
   C1_Key: 'Key_24',
@@ -87,13 +83,23 @@ const PIANO_KEY_MAP: Record<string, string> = {
 
 const PIANO_KEY_ORDER = Object.keys(PIANO_KEY_MAP);
 
+const HIDDEN_PROP_NAMES = [
+  'Kirby',
+  'Boba',
+  'Egg_',
+  'Flower_',
+  'Slipper_',
+  'Fish_Fourth',
+  'Bubble',
+  'Water',
+];
+
 const INTRO_OBJECT_NAMES = [
   'Hanging_Plank_1',
   'Hanging_Plank_2',
   'My_Work_Button',
   'About_Button',
   'Contact_Button',
-  'Boba',
   'GitHub',
   'YouTube',
   'Twitter',
@@ -105,28 +111,17 @@ const INTRO_OBJECT_NAMES = [
   'Name_Letter_6',
   'Name_Letter_7',
   'Name_Letter_8',
-  'Flower_1',
-  'Flower_2',
-  'Flower_3',
-  'Flower_4',
-  'Flower_5',
   'Box_1',
   'Box_2',
   'Box_3',
   'Lamp',
-  'Slipper_1',
-  'Slipper_2',
-  'Fish_Fourth',
-  'Egg_1',
-  'Egg_2',
-  'Egg_3',
   'Frame_1',
   'Frame_2',
   'Frame_3',
   ...PIANO_KEY_ORDER,
 ];
 
-const ORIGINAL_MESH_HITBOXES = ['Bulb', 'Cactus', 'Kirby'];
+const ORIGINAL_MESH_HITBOXES = ['Bulb', 'Cactus'];
 
 const SECTION_CAMERA_POSES: Record<SectionId, CameraPose> = {
   projects: {
@@ -366,44 +361,7 @@ export function createRoomScene(options: RoomSceneOptions): RoomSceneController 
   controls.update();
 
   /** -------------------------- Audio Setup -------------------------- */
-  let mutedState = false;
-  let isMusicFaded = false;
-  let pianoDebounceTimer: number | null = null;
-
-  const backgroundMusic = new Howl({
-    src: [`${BASE}audio/music/cosmic_candy.ogg`],
-    loop: true,
-    volume: BACKGROUND_MUSIC_VOLUME,
-  });
-
-  const clickSound = new Howl({
-    src: [`${BASE}audio/sfx/click/bubble.ogg`],
-    preload: true,
-    volume: 0.5,
-  });
-
-  const pianoSounds: Record<string, Howl> = {};
-  Object.values(PIANO_KEY_MAP).forEach((soundKey) => {
-    pianoSounds[soundKey] = new Howl({
-      src: [`${BASE}audio/sfx/piano/${soundKey}.ogg`],
-      preload: true,
-      volume: 0.5,
-    });
-  });
-
-  const fadeOutBackgroundMusic = (): void => {
-    if (!mutedState && !isMusicFaded) {
-      backgroundMusic.fade(backgroundMusic.volume(), 0, MUSIC_FADE_TIME);
-      isMusicFaded = true;
-    }
-  };
-
-  const fadeInBackgroundMusic = (): void => {
-    if (!mutedState && isMusicFaded) {
-      backgroundMusic.fade(0, BACKGROUND_MUSIC_VOLUME, MUSIC_FADE_TIME);
-      isMusicFaded = false;
-    }
-  };
+  const audio = createStudioAudio();
 
   /** -------------------------- Loading & Textures -------------------------- */
   const manager = new THREE.LoadingManager();
@@ -555,7 +513,6 @@ export function createRoomScene(options: RoomSceneOptions): RoomSceneController 
   });
 
   /** -------------------------- Room Model & Meshes -------------------------- */
-  let fish: THREE.Mesh | null = null;
   let hourHand: THREE.Mesh | null = null;
   let minuteHand: THREE.Mesh | null = null;
   let chairTop: THREE.Mesh | null = null;
@@ -580,11 +537,9 @@ export function createRoomScene(options: RoomSceneOptions): RoomSceneController 
     glb.scene.traverse((child) => {
       if (!(child instanceof THREE.Mesh)) return;
 
-      if (child.name.includes('Fish_Fourth')) {
-        fish = child;
-        child.position.x += 0.04;
-        child.position.z -= 0.03;
-        child.userData.initialPosition = child.position.clone();
+      if (HIDDEN_PROP_NAMES.some((hiddenName) => child.name.includes(hiddenName))) {
+        child.visible = false;
+        return;
       }
 
       if (child.name.includes('Chair_Top')) {
@@ -736,16 +691,9 @@ export function createRoomScene(options: RoomSceneOptions): RoomSceneController 
       '-=0.55',
     );
     animateMeshGroup(['Frame_1', 'Frame_2', 'Frame_3'], '-=0.5');
-    animateMeshGroup(['Boba', 'GitHub', 'YouTube', 'Twitter'], '-=0.55', 0.4);
-    animateMeshGroup(
-      ['Flower_5', 'Flower_4', 'Flower_3', 'Flower_2', 'Flower_1'],
-      '-=0.5',
-    );
+    animateMeshGroup(['GitHub', 'YouTube', 'Twitter'], '-=0.55', 0.4);
     animateMeshGroup(['Box_1', 'Box_2', 'Box_3'], '-=0.5');
     animateMeshGroup(['Lamp'], '-=0.5', 0.2);
-    animateMeshGroup(['Slipper_1', 'Slipper_2'], '-=0.5', 0.5);
-    animateMeshGroup(['Egg_1', 'Egg_2', 'Egg_3'], '-=0.5');
-    animateMeshGroup(['Fish_Fourth'], '-=0.5', 0.8);
 
     // Name letters bounce
     const lettersTl = gsap.timeline({
@@ -949,16 +897,10 @@ export function createRoomScene(options: RoomSceneOptions): RoomSceneController 
     if (!object) return;
 
     // Piano key interaction
-    for (const [keyName, soundKey] of Object.entries(PIANO_KEY_MAP)) {
+    for (let keyIndex = 0; keyIndex < PIANO_KEY_ORDER.length; keyIndex++) {
+      const keyName = PIANO_KEY_ORDER[keyIndex];
       if (object.name.includes(keyName)) {
-        if (pianoDebounceTimer !== null) {
-          window.clearTimeout(pianoDebounceTimer);
-        }
-        fadeOutBackgroundMusic();
-        pianoSounds[soundKey]?.play();
-        pianoDebounceTimer = window.setTimeout(() => {
-          fadeInBackgroundMusic();
-        }, PIANO_TIMEOUT);
+        audio.playPianoKey(keyIndex);
 
         const initialRotation = object.userData.initialRotation as
           | THREE.Euler
@@ -984,7 +926,7 @@ export function createRoomScene(options: RoomSceneOptions): RoomSceneController 
     const hotspot = resolveHotspot(object.name);
     if (!hotspot) return;
 
-    clickSound.play();
+    audio.playClick();
 
     if (hotspot.section) {
       options.onOpenSection?.(hotspot.section);
@@ -1077,10 +1019,7 @@ export function createRoomScene(options: RoomSceneOptions): RoomSceneController 
   };
 
   const setMuted = (muted: boolean): void => {
-    mutedState = muted;
-    backgroundMusic.volume(muted ? 0 : BACKGROUND_MUSIC_VOLUME);
-    clickSound.mute(muted);
-    Object.values(pianoSounds).forEach((sound) => sound.mute(muted));
+    audio.setMuted(muted);
     options.onMuteChange?.(muted);
   };
 
@@ -1154,12 +1093,6 @@ export function createRoomScene(options: RoomSceneOptions): RoomSceneController 
       chairTop.rotation.y = chairTop.userData.initialRotation.y + offset;
     }
 
-    if (fish && fish.userData.initialPosition instanceof THREE.Vector3) {
-      const t = timestamp * 0.0015;
-      const offset = 0.12 * Math.sin(t) * (1 - Math.abs(Math.sin(t)) * 0.1);
-      fish.position.y = fish.userData.initialPosition.y + offset;
-    }
-
     if (!interactionPaused) {
       raycaster.setFromCamera(pointer, camera);
       currentIntersects = raycaster.intersectObjects(raycasterObjects);
@@ -1210,16 +1143,14 @@ export function createRoomScene(options: RoomSceneOptions): RoomSceneController 
   return {
     playIntro,
     startMusic: () => {
-      if (!backgroundMusic.playing()) {
-        backgroundMusic.play();
-      }
+      audio.unlockAndStart();
     },
     focusSection,
     resetView: () => focusSection('overview'),
     setTheme,
     getTheme: () => currentTheme,
     setMuted,
-    isMuted: () => mutedState,
+    isMuted: () => audio.isMuted(),
     setInteractionPaused: (paused: boolean) => {
       interactionPaused = paused;
       controls.enabled = !paused;
@@ -1241,12 +1172,7 @@ export function createRoomScene(options: RoomSceneOptions): RoomSceneController 
       renderer.domElement.removeEventListener('touchend', handleTouchEnd);
       renderer.domElement.removeEventListener('click', handleClick);
       window.removeEventListener('resize', handleResize);
-      if (pianoDebounceTimer !== null) {
-        window.clearTimeout(pianoDebounceTimer);
-      }
-      backgroundMusic.unload();
-      clickSound.unload();
-      Object.values(pianoSounds).forEach((s) => s.unload());
+      audio.dispose();
       terminalScreen.texture.dispose();
       renderer.dispose();
     },

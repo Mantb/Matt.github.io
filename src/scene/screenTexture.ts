@@ -10,25 +10,25 @@ const HEIGHT = 320;
 const TARGET_FPS = 12;
 const FRAME_INTERVAL = 1 / TARGET_FPS;
 
-const BG_COLOR = '#0b0f14';
-const ACCENT_GREEN = '#00ff9c';
-const ACCENT_CYAN = '#38bdf8';
+const BG_COLOR = '#0e1014';
+const ACCENT_WARM = '#d4a373';
+const ACCENT_SLATE = '#94a3b8';
 const TEXT_MUTED = '#64748b';
-const TEXT_BRIGHT = '#e2e8f0';
-const BAR_TRACK = '#16202c';
+const TEXT_BRIGHT = '#e5e7eb';
+const BAR_TRACK = '#1c202a';
 
 const CODE_LINES: readonly { text: string; color: string }[] = [
   { text: 'static void enqueue_task_grr(struct rq *rq,', color: TEXT_BRIGHT },
   { text: '    struct task_struct *p, int flags) {', color: TEXT_BRIGHT },
-  { text: '  struct sched_grr_entity *grr = &p->grr;', color: ACCENT_CYAN },
-  { text: '  list_add_tail(&grr->run_list, &rq->grr.queue);', color: ACCENT_GREEN },
+  { text: '  struct sched_grr_entity *grr = &p->grr;', color: ACCENT_SLATE },
+  { text: '  list_add_tail(&grr->run_list, &rq->grr.queue);', color: ACCENT_WARM },
   { text: '  rq->grr.nr_running++;', color: TEXT_BRIGHT },
   { text: '}', color: TEXT_BRIGHT },
 ];
 
 /**
- * Creates a dynamic 512x320 CanvasTexture rendering a live Linux kernel
- * terminal with animated CPU runqueue bars and blinking cursor at ~12fps.
+ * Creates a dynamic 512x320 CanvasTexture rendering a minimal studio
+ * workstation terminal with animated CPU runqueue bars at ~12fps.
  */
 export function createTerminalScreenTexture(): TerminalScreenHandle {
   const canvas = document.createElement('canvas');
@@ -49,37 +49,31 @@ export function createTerminalScreenTexture(): TerminalScreenHandle {
   let lastDrawTime = -Infinity;
 
   const draw = (elapsed: number): void => {
-    // Background
     ctx.fillStyle = BG_COLOR;
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
-    // Subtle scanline grid
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.02)';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.015)';
     for (let y = 0; y < HEIGHT; y += 4) {
       ctx.fillRect(0, y, WIDTH, 1);
     }
 
-    // Header bar
-    ctx.fillStyle = '#111822';
+    ctx.fillStyle = '#15181f';
     ctx.fillRect(0, 0, WIDTH, 34);
-    ctx.fillStyle = '#1e293b';
+    ctx.fillStyle = '#242936';
     ctx.fillRect(0, 34, WIDTH, 1);
 
-    // Window dots
-    const dotColors = ['#ff5f56', '#ffbd2e', '#27c93f'];
+    const dotColors = ['#64748b', '#94a3b8', '#d4a373'];
     dotColors.forEach((color, idx) => {
       ctx.fillStyle = color;
       ctx.beginPath();
-      ctx.arc(18 + idx * 16, 17, 4.5, 0, Math.PI * 2);
+      ctx.arc(18 + idx * 16, 17, 4, 0, Math.PI * 2);
       ctx.fill();
     });
 
-    // Title
     ctx.font = '600 13px "JetBrains Mono", "Fira Code", monospace';
-    ctx.fillStyle = ACCENT_CYAN;
+    ctx.fillStyle = ACCENT_WARM;
     ctx.fillText('~/grr-scheduler — sched_class.c', 74, 22);
 
-    // Code block
     ctx.font = '13px "JetBrains Mono", "Fira Code", monospace';
     CODE_LINES.forEach((line, idx) => {
       const y = 62 + idx * 20;
@@ -89,13 +83,11 @@ export function createTerminalScreenTexture(): TerminalScreenHandle {
       ctx.fillText(line.text, 42, y);
     });
 
-    // Divider
-    ctx.fillStyle = '#1e293b';
+    ctx.fillStyle = '#242936';
     ctx.fillRect(14, 182, WIDTH - 28, 1);
 
-    // Live CPU runqueue bars
     ctx.font = '600 11px "JetBrains Mono", "Fira Code", monospace';
-    ctx.fillStyle = ACCENT_CYAN;
+    ctx.fillStyle = ACCENT_SLATE;
     ctx.fillText('SMP RUNQUEUE LOAD [balance_grr]', 14, 202);
 
     const cpuCount = 4;
@@ -115,33 +107,31 @@ export function createTerminalScreenTexture(): TerminalScreenHandle {
       ctx.fillStyle = BAR_TRACK;
       ctx.fillRect(barX, y + 1, barWidth, 10);
 
-      ctx.fillStyle = load > 0.78 ? ACCENT_CYAN : ACCENT_GREEN;
+      ctx.fillStyle = load > 0.78 ? ACCENT_WARM : ACCENT_SLATE;
       ctx.fillRect(barX, y + 1, Math.round(barWidth * load), 10);
 
       ctx.fillStyle = TEXT_BRIGHT;
       ctx.fillText(`${Math.round(load * 100)}%`, WIDTH - 50, y + 10);
     }
 
-    // Footer prompt + blinking cursor
-    ctx.fillStyle = '#1e293b';
+    ctx.fillStyle = '#242936';
     ctx.fillRect(14, HEIGHT - 34, WIDTH - 28, 1);
 
     ctx.font = '600 12px "JetBrains Mono", "Fira Code", monospace';
-    ctx.fillStyle = ACCENT_GREEN;
-    const promptText = 'matt.bonis // kernel 6.14';
+    ctx.fillStyle = ACCENT_WARM;
+    const promptText = 'matt.bonis // studio';
     ctx.fillText(promptText, 14, HEIGHT - 13);
 
     const cursorVisible = Math.floor(elapsed * 2) % 2 === 0;
     if (cursorVisible) {
       const promptWidth = ctx.measureText(promptText).width;
-      ctx.fillStyle = ACCENT_GREEN;
+      ctx.fillStyle = ACCENT_WARM;
       ctx.fillRect(22 + promptWidth, HEIGHT - 24, 8, 14);
     }
 
     texture.needsUpdate = true;
   };
 
-  // Draw initial frame immediately
   draw(0);
   lastDrawTime = 0;
 
