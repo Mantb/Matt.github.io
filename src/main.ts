@@ -4,18 +4,12 @@ import {
   type RoomSceneController,
   type ThemeMode,
 } from './scene/roomScene';
-import { render2DFallback } from './ui/fallback2d';
 import { createModalController, type SectionId } from './ui/modals';
 
-const experienceEl = document.getElementById('experience');
 const canvas = document.getElementById('experience-canvas') as HTMLCanvasElement | null;
-
 const loadingScreen = document.getElementById('loading-screen');
 const progressBar = document.getElementById('loading-progress-bar');
 const progressText = document.getElementById('loading-progress-text');
-const statusText = document.getElementById('loading-status-text');
-const enterRoomBtn = document.getElementById('enter-room-btn') as HTMLButtonElement | null;
-const enterMutedBtn = document.getElementById('enter-muted-btn') as HTMLButtonElement | null;
 
 const hud = document.getElementById('hud');
 const hudBrandBtn = document.getElementById('hud-brand-btn');
@@ -25,12 +19,8 @@ const navPills = Array.from(
 const resetViewBtn = document.getElementById('btn-reset-view');
 const themeToggleBtn = document.getElementById('btn-theme-toggle');
 const muteToggleBtn = document.getElementById('btn-mute-toggle');
-const mode2DBtn = document.getElementById('btn-2d-mode');
-
-const fallback2D = document.getElementById('fallback-2d');
 
 let sceneController: RoomSceneController | null = null;
-let is2DActive = false;
 let hasEnteredRoom = false;
 
 const setActiveNavPill = (activeSection: SectionId | null): void => {
@@ -60,7 +50,7 @@ const modalController = createModalController({
   },
   onClose: () => {
     setActiveNavPill(null);
-    if (!is2DActive && hasEnteredRoom) {
+    if (hasEnteredRoom) {
       sceneController?.setInteractionPaused(false);
     }
     sceneController?.resetView();
@@ -68,62 +58,20 @@ const modalController = createModalController({
 });
 
 const openSection = (sectionId: SectionId): void => {
-  if (is2DActive) return;
   modalController.open(sectionId);
 };
 
-const enter2DMode = (allowSwitchBackTo3D: boolean): void => {
-  is2DActive = true;
-  if (modalController.isOpen()) {
-    modalController.close();
-  }
-  sceneController?.setInteractionPaused(true);
-  sceneController?.setRenderPaused(true);
-
-  if (loadingScreen) loadingScreen.hidden = true;
-  if (experienceEl) experienceEl.hidden = true;
-  if (hud) hud.hidden = true;
-
-  if (fallback2D) {
-    render2DFallback(
-      fallback2D,
-      allowSwitchBackTo3D ? () => exit2DMode() : undefined,
-    );
-    fallback2D.hidden = false;
-  }
-};
-
-const exit2DMode = (): void => {
-  if (!sceneController) {
-    init3DExperience();
-    return;
-  }
-
-  is2DActive = false;
-  if (fallback2D) fallback2D.hidden = true;
-  if (experienceEl) experienceEl.hidden = false;
-  if (hud) hud.hidden = !hasEnteredRoom;
-
-  sceneController.setRenderPaused(false);
-  if (hasEnteredRoom) {
-    sceneController.setInteractionPaused(false);
-  }
-};
-
-const handleEnterRoom = (muted: boolean): void => {
+const enterRoomAutomatically = (): void => {
   if (hasEnteredRoom || !sceneController) return;
   hasEnteredRoom = true;
 
-  sceneController.setMuted(muted);
-  syncMuteButton(muted);
-  sceneController.startMusic();
   sceneController.setInteractionPaused(false);
 
   if (loadingScreen) {
     loadingScreen.classList.add('is-fading');
     window.setTimeout(() => {
       loadingScreen.hidden = true;
-    }, 500);
+    }, 450);
   }
 
   if (hud) {
@@ -133,12 +81,15 @@ const handleEnterRoom = (muted: boolean): void => {
   sceneController.playIntro();
 };
 
-const init3DExperience = (): void => {
-  if (!canvas || !isWebGLAvailable()) {
-    enter2DMode(false);
-    return;
-  }
+const unlockAudioOnFirstGesture = (): void => {
+  if (!sceneController) return;
+  sceneController.startMusic();
+};
 
+window.addEventListener('pointerdown', unlockAudioOnFirstGesture, { once: true });
+window.addEventListener('keydown', unlockAudioOnFirstGesture, { once: true });
+
+if (canvas && isWebGLAvailable()) {
   sceneController = createRoomScene({
     canvas,
     onProgress: (progress) => {
@@ -148,17 +99,9 @@ const init3DExperience = (): void => {
       if (progressText) {
         progressText.textContent = `${progress}%`;
       }
-      if (statusText) {
-        statusText.textContent = progress >= 100 ? 'READY' : 'MOUNTING_ASSETS';
-      }
     },
     onLoaded: () => {
-      if (enterRoomBtn) enterRoomBtn.disabled = false;
-      if (enterMutedBtn) enterMutedBtn.disabled = false;
-      if (statusText) statusText.textContent = 'SYSTEM_READY';
-    },
-    onWebGLError: () => {
-      enter2DMode(false);
+      enterRoomAutomatically();
     },
     onOpenSection: (section) => {
       openSection(section);
@@ -173,11 +116,7 @@ const init3DExperience = (): void => {
 
   syncThemeButton(sceneController.getTheme());
   syncMuteButton(sceneController.isMuted());
-};
-
-// Loading screen actions
-enterRoomBtn?.addEventListener('click', () => handleEnterRoom(false));
-enterMutedBtn?.addEventListener('click', () => handleEnterRoom(true));
+}
 
 // HUD actions
 hudBrandBtn?.addEventListener('click', () => {
@@ -219,10 +158,6 @@ muteToggleBtn?.addEventListener('click', () => {
   sceneController.setMuted(!sceneController.isMuted());
 });
 
-mode2DBtn?.addEventListener('click', () => {
-  enter2DMode(isWebGLAvailable());
-});
-
 // Keyboard shortcuts
 window.addEventListener('keydown', (event: KeyboardEvent) => {
   if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -236,7 +171,7 @@ window.addEventListener('keydown', (event: KeyboardEvent) => {
     return;
   }
 
-  if (is2DActive || !hasEnteredRoom) return;
+  if (!hasEnteredRoom) return;
 
   switch (event.key) {
     case '1':
@@ -282,13 +217,3 @@ window.addEventListener('keydown', (event: KeyboardEvent) => {
       break;
   }
 });
-
-// Bootstrapping: respect ?mode=2d or WebGL availability
-const params = new URLSearchParams(window.location.search);
-const force2D = params.get('mode') === '2d';
-
-if (force2D || !isWebGLAvailable()) {
-  enter2DMode(isWebGLAvailable());
-} else {
-  init3DExperience();
-}

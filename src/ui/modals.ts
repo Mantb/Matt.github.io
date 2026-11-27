@@ -148,11 +148,21 @@ export function createModalController(options: ModalOptions = {}): ModalControll
       })
       .join('');
 
+    const statusBadgeHtml =
+      project.status === 'in-progress'
+        ? '<span class="project-status-badge is-in-progress">In Progress</span>'
+        : project.status === 'shipped'
+          ? '<span class="project-status-badge is-shipped">Shipped</span>'
+          : '';
+
     return `
       <div class="project-detail">
         <div class="project-header">
           <div>
-            <h3 class="project-name">${escapeHtml(project.title)}</h3>
+            <div class="project-title-row">
+              <h3 class="project-name">${escapeHtml(project.title)}</h3>
+              ${statusBadgeHtml}
+            </div>
             <p class="project-tagline">${escapeHtml(project.category)} &middot; ${escapeHtml(project.year)}</p>
           </div>
           <a

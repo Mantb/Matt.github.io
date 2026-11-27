@@ -25,11 +25,14 @@ export interface SkillCategory {
   readonly tags: readonly string[];
 }
 
+export type ProjectStatus = 'in-progress' | 'shipped';
+
 export interface Project {
   readonly id: string;
   readonly title: string;
   readonly year: string;
   readonly category: string;
+  readonly status?: ProjectStatus;
   readonly summary: string;
   readonly repoUrl: string;
   readonly bullets: readonly string[];
@@ -49,63 +52,82 @@ export interface Hotspot {
 export const PROFILE: Profile = {
   name: 'Matthaios Bonis',
   handle: 'matt.bonis',
-  role: 'Systems Programmer & Compiler Engineer',
-  eyebrow: '// systems programming · compiler engineering',
-  lede: 'I build the invisible foundations. My focus lives at the boundary between hardware and software — custom Linux schedulers, multi-threaded servers in C, type-checkers that walk ASTs, and full-stack systems where performance is a first-class concern, not an afterthought.',
+  role: 'Embedded Systems & Kernel Engineer',
+  eyebrow: '// embedded systems · linux kernel · hardware-software integration',
+  lede: 'I engineer at the hardware–software boundary — embedded Linux bring-up, custom Linux kernel schedulers, deterministic C/C++ daemons, and low-level systems where memory, timing, and predictability are first-class constraints.',
   university: 'National and Kapodistrian University of Athens',
   bioParagraphs: [
-    'Computer Science student at the National and Kapodistrian University of Athens (NKUA), focused on operating systems, compiler construction, and concurrent systems programming. I enjoy reading kernel source trees, tracing lock contention, and turning theoretical language semantics into fast, predictable code.',
-    'From patching Linux 6.14 scheduler classes and writing POSIX-compliant multi-threaded daemons in C to building static analyzers and full-stack platforms, I approach every layer with a systems-level mindset: explicit memory ownership, clean abstractions, and measurable performance.',
+    'Computer Science student at the National and Kapodistrian University of Athens (NKUA), specializing in embedded systems, operating systems, and low-level systems programming. I enjoy working close to the metal — from peripheral buses and embedded Linux device interfaces to kernel scheduling internals and computer architecture.',
+    'Whether patching Linux 6.14 scheduler classes, writing POSIX-compliant multi-threaded servers in C, or building Raspberry Pi hardware-interfacing nodes, I approach every layer with an embedded mindset: explicit memory ownership, minimal overhead, and deterministic execution.',
   ],
   location: 'Greece · CET · open to remote',
-  status: 'open to systems & compiler roles',
+  status: 'open to embedded & systems roles',
   email: 'bonismat20@gmail.com',
   github: 'https://github.com/Mantb',
   stats: [
-    { value: '4', label: 'flagship projects shipped' },
-    { value: '~24k', label: 'lines of code in featured work' },
-    { value: 'C · C++ · Java', label: 'primary languages' },
+    { value: '4', label: 'featured systems builds' },
+    { value: 'C · C++', label: 'primary systems languages' },
     { value: 'linux 6.14', label: 'kernel tree patched' },
+    { value: 'RPi / ARM', label: 'active hardware target' },
   ],
 };
 
 export const SKILLS: readonly SkillCategory[] = [
   {
+    id: 'embedded-hardware',
+    title: 'Embedded Systems & Hardware',
+    description:
+      'Embedded Linux bring-up, Raspberry Pi / ARM targets, peripheral bus interfacing, and deterministic hardware–software integration.',
+    tags: ['C', 'C++', 'Embedded Linux', 'Raspberry Pi / ARM', 'GPIO / I2C / SPI / UART', 'libgpiod / ioctl'],
+  },
+  {
     id: 'systems-kernel',
-    title: 'Systems & Kernel',
+    title: 'Linux Kernel & Concurrency',
     description:
-      'Low-level OS internals, POSIX concurrency primitives, custom scheduling policies, and memory-safe systems code in C/C++.',
-    tags: ['C', 'C++', 'Linux 6.14', 'POSIX Threads', 'sched_class', 'fork/exec', 'GDB'],
+      'OS internals, custom scheduling policies, POSIX concurrency primitives, IPC, process supervision, and low-level debugging.',
+    tags: ['Linux 6.14', 'sched_class', 'POSIX Threads', 'IPC / Sockets / FIFOs', 'GDB / Valgrind', 'Make / CMake'],
   },
   {
-    id: 'compilers-tooling',
-    title: 'Compilers & Tooling',
+    id: 'architecture-compilers',
+    title: 'Architecture & Compilers',
     description:
-      'Lexical/syntax pipelines, multi-pass AST visitors, symbol tables, static type checking, vtable & offset layout generation.',
-    tags: ['Java', 'AST Visitors', 'Type Checking', 'Symbol Tables', 'VTable Layout', 'Make / CMake'],
+      'Computer architecture, ABI and memory offset layout, vtable dispatch, static semantic analysis, and cross-compilation toolchains.',
+    tags: ['x86_64 / ARM64', 'Memory & VTable Layout', 'AST / Type Checking', 'Cross-Compilation', 'Java', 'Git'],
   },
   {
-    id: 'fullstack-data',
-    title: 'Full-Stack & Data',
+    id: 'scripting-backend',
+    title: 'Tooling & Host Services',
     description:
-      'Transactional backends, relational schema design, row-level locking, and responsive TypeScript web applications.',
-    tags: ['TypeScript', 'Node.js', 'PostgreSQL', 'Row Locking', 'REST APIs', 'Three.js'],
-  },
-  {
-    id: 'ml-research',
-    title: 'ML & Research',
-    description:
-      'Matrix factorization recommenders from scratch and reproducible deep learning experiments with PyTorch.',
-    tags: ['PyTorch', 'Python', 'CNN / FNN', 'Biased MF', 'NumPy', 'Kaggle T4x2'],
+      'Supporting automation, host-side telemetry APIs, and relational persistence for connected embedded nodes.',
+    tags: ['Python', 'Linux CLI / systemd', 'TypeScript', 'PostgreSQL', 'REST APIs'],
   },
 ];
 
 export const PROJECTS: readonly Project[] = [
   {
+    id: 'rpi-embedded-node',
+    title: 'Raspberry Pi Node — Embedded Linux & Hardware I/O',
+    year: '2026 · Currently Building',
+    category: 'Embedded Linux · C/C++ · In Progress',
+    status: 'in-progress',
+    summary:
+      'Currently building a Raspberry Pi embedded Linux daemon in C/C++ for deterministic hardware interfacing, sensor telemetry, and peripheral bus control.',
+    repoUrl: 'https://github.com/Mantb',
+    bullets: [
+      'Direct peripheral communication over I2C, SPI, and UART via Linux character devices (/dev/i2c-*, /dev/spidev*)',
+      'Interrupt-driven GPIO event handling using libgpiod and the Linux GPIO character device v2 ABI',
+      'Deterministic C/C++ sampling loop with a lock-free ring buffer for low-jitter telemetry',
+      'Cross-compiled ARM64 build pipeline with systemd supervision and hardware watchdog recovery',
+    ],
+    snippet: 'ioctl(i2c_fd, I2C_RDWR, &msgset)',
+    stack: ['C / C++', 'Embedded Linux', 'Raspberry Pi', 'I2C / SPI / GPIO', 'libgpiod'],
+  },
+  {
     id: 'grr-scheduler',
     title: 'Custom Linux GRR Scheduler',
     year: '2024',
     category: 'Kernel · C',
+    status: 'shipped',
     summary:
       'Custom Group Round-Robin scheduling class integrated into the Linux 6.14 kernel with SMP load balancing and heterogeneous core awareness.',
     repoUrl: 'https://github.com/Hadjitofis/Os_project1',
@@ -119,27 +141,11 @@ export const PROJECTS: readonly Project[] = [
     stack: ['C', 'Linux 6.14', 'sched_class', 'SMP'],
   },
   {
-    id: 'minijava-checker',
-    title: 'MiniJava Static Checker',
-    year: '2024',
-    category: 'Compilers · Java',
-    summary:
-      'Two-pass static semantic analyzer for MiniJava performing symbol resolution, inheritance validation, type checking, and memory offset layout.',
-    repoUrl: 'https://github.com/Mantb/compilers-hw2',
-    bullets: [
-      'Symboltlb (Pass 1) collecting classes, fields, methods, and inheritance chains',
-      'TypeCheckVisitor (Pass 2) enforcing static type rules and override signatures',
-      'vtable build constructing virtual method dispatch tables per class',
-      'offset layout computing deterministic field and method byte offsets',
-    ],
-    snippet: 'resolveMethod',
-    stack: ['Java', 'AST', 'Type Checker', 'VTable'],
-  },
-  {
     id: 'jms-coord',
     title: 'jms_coord — Multi-Threaded Job Server',
     year: '2024',
     category: 'Systems · C',
+    status: 'shipped',
     summary:
       'Concurrent job coordinator and worker pool in C using POSIX threads, named pipes, and process supervision for reliable command execution.',
     repoUrl: 'https://github.com/disyspro/hw2-Mantb',
@@ -153,38 +159,22 @@ export const PROJECTS: readonly Project[] = [
     stack: ['C', 'pthreads', 'POSIX IPC', 'Sockets/FIFOs'],
   },
   {
-    id: 'tedy-platform',
-    title: 'Tedy — Event Platform w/ BMF Recommendations',
-    year: '2025',
-    category: 'Full-stack · TS',
+    id: 'minijava-checker',
+    title: 'MiniJava Static Checker',
+    year: '2024',
+    category: 'Compilers · Java',
+    status: 'shipped',
     summary:
-      'Full-stack event discovery and ticketing platform featuring a custom Biased Matrix Factorization recommender and transactional seat booking.',
-    repoUrl: 'https://github.com/panteliskts/matbon_tedy',
+      'Two-pass static semantic analyzer for MiniJava performing symbol resolution, inheritance validation, type checking, and memory offset layout.',
+    repoUrl: 'https://github.com/Mantb/compilers-hw2',
     bullets: [
-      'BMF from scratch trained with SGD on user-event interaction matrices',
-      'signal blending combining explicit ratings, clicks, and recency decay',
-      'booking safety FOR UPDATE preventing double-booking under concurrency',
-      'popularity fallback serving cold-start users with trending local events',
+      'Symboltlb (Pass 1) collecting classes, fields, methods, and inheritance chains',
+      'TypeCheckVisitor (Pass 2) enforcing static type rules and override signatures',
+      'vtable build constructing virtual method dispatch tables per class',
+      'offset layout computing deterministic field and method byte offsets',
     ],
-    snippet: 'e = r_ui - (mu + b_u + b_i + p_u.dot(q_i))',
-    stack: ['TypeScript', 'PostgreSQL', 'BMF', 'REST'],
-  },
-  {
-    id: 'wikiart-dl',
-    title: 'WikiArt Image Classification (FNN & CNN)',
-    year: '2025',
-    category: 'Deep Learning · PyTorch',
-    summary:
-      'Controlled empirical comparison of Feedforward and Convolutional Neural Networks on WikiArt style classification with reproducible training.',
-    repoUrl: 'https://github.com/Mantb/dl-image-classification',
-    bullets: [
-      'FNN baseline F1 0.4943 establishing a dense-layer benchmark',
-      'CNN §2.3 F1 0.5539 outperforming baseline via spatial feature extraction',
-      'Optimizer sweep benchmarking AdamW, SGD+Momentum, and LR schedules',
-      'seed=42 Kaggle T4x2 deterministic pipeline with logged metrics',
-    ],
-    snippet: 'class CNN(nn.Module)',
-    stack: ['Python', 'PyTorch', 'CNN', 'Kaggle T4x2'],
+    snippet: 'resolveMethod',
+    stack: ['Java', 'AST', 'Type Checker', 'VTable'],
   },
 ];
 
@@ -193,19 +183,19 @@ export const HOTSPOTS: readonly Hotspot[] = [
     id: 'projects',
     label: 'Projects',
     shortcut: '1',
-    subtitle: 'Kernel, compilers, systems & ML builds',
+    subtitle: 'Embedded Linux, kernel, systems & compilers',
   },
   {
     id: 'skills',
     label: 'Skills',
     shortcut: '2',
-    subtitle: 'Core stack, tooling & domains',
+    subtitle: 'Embedded, kernel, architecture & tooling',
   },
   {
     id: 'about',
     label: 'About',
     shortcut: '3',
-    subtitle: 'Background, NKUA & engineering ethos',
+    subtitle: 'Background, NKUA & embedded focus',
   },
   {
     id: 'contact',
