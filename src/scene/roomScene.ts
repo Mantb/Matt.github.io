@@ -4,8 +4,6 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import smokeFragmentShader from '../shaders/smoke/fragment.glsl';
 import smokeVertexShader from '../shaders/smoke/vertex.glsl';
-import themeFragmentShader from '../shaders/theme/fragment.glsl';
-import themeVertexShader from '../shaders/theme/vertex.glsl';
 import type { SectionId } from '../ui/modals';
 import { createStudioAudio } from '../utils/audio';
 import { OrbitControls } from '../utils/OrbitControls.js';
@@ -47,125 +45,12 @@ interface HotspotDescriptor {
   label: string;
   section?: SectionId;
   projectId?: string;
-  externalUrl?: string;
 }
 
 const BASE = import.meta.env.BASE_URL;
 
 const DARK_BG_HEX = '#0e1014';
 const LIGHT_BG_HEX = '#d6d3cd';
-
-const PIANO_KEY_MAP: Record<string, string> = {
-  C1_Key: 'Key_24',
-  'C#1_Key': 'Key_23',
-  D1_Key: 'Key_22',
-  'D#1_Key': 'Key_21',
-  E1_Key: 'Key_20',
-  F1_Key: 'Key_19',
-  'F#1_Key': 'Key_18',
-  G1_Key: 'Key_17',
-  'G#1_Key': 'Key_16',
-  A1_Key: 'Key_15',
-  'A#1_Key': 'Key_14',
-  B1_Key: 'Key_13',
-  C2_Key: 'Key_12',
-  'C#2_Key': 'Key_11',
-  D2_Key: 'Key_10',
-  'D#2_Key': 'Key_9',
-  E2_Key: 'Key_8',
-  F2_Key: 'Key_7',
-  'F#2_Key': 'Key_6',
-  G2_Key: 'Key_5',
-  'G#2_Key': 'Key_4',
-  A2_Key: 'Key_3',
-  'A#2_Key': 'Key_2',
-  B2_Key: 'Key_1',
-};
-
-const PIANO_KEY_ORDER = Object.keys(PIANO_KEY_MAP);
-
-const HIDDEN_PROP_NAMES = [
-  'Kirby',
-  'Boba',
-  'Egg_',
-  'Flower_',
-  'Slipper_',
-  'Fish_Fourth',
-  'Fish_Bowl_Glass',
-  'Fish_Bowl_Water',
-  'Bubble',
-  'Water',
-  'GitHub',
-  'Twitter',
-  'YouTube',
-  'Name_Letter_',
-  'Name_Platform',
-];
-
-const INTRO_OBJECT_NAMES = [
-  'Hanging_Plank_1',
-  'Hanging_Plank_2',
-  'My_Work_Button',
-  'About_Button',
-  'Contact_Button',
-  'Box_1',
-  'Box_2',
-  'Box_3',
-  'Lamp',
-  'Frame_1',
-  'Frame_2',
-  'Frame_3',
-  ...PIANO_KEY_ORDER,
-];
-
-// Tight world-space boxes for merged-in items to strip from First..Fourth meshes
-const MERGED_REMOVAL_BOXES: readonly THREE.Box3[] = [
-  // Floor rug (Plane.019_Baked) — strictly above floorboards (Y >= 0.535)
-  new THREE.Box3(new THREE.Vector3(0.55, 0.535, -1.42), new THREE.Vector3(2.35, 0.68, 1.50)),
-  // Right-wall poster next to window (Plane.122_Baked)
-  new THREE.Box3(new THREE.Vector3(-1.70, 3.80, -4.26), new THREE.Vector3(-0.20, 4.90, -4.15)),
-  // Windowsill nameplate base & logo (Wooden_Name.001_Baked + League_Logo_Baked)
-  new THREE.Box3(new THREE.Vector3(-0.35, 3.15, -4.50), new THREE.Vector3(2.15, 3.95, -4.08)),
-];
-
-function stripTrianglesInBoxes(
-  mesh: THREE.Mesh,
-  boxes: readonly THREE.Box3[],
-): void {
-  const geometry = mesh.geometry;
-  const posAttr = geometry.getAttribute('position');
-  const indexAttr = geometry.getIndex();
-  if (!posAttr || !indexAttr) return;
-
-  mesh.updateWorldMatrix(true, false);
-  const v0 = new THREE.Vector3();
-  const v1 = new THREE.Vector3();
-  const v2 = new THREE.Vector3();
-  const centroid = new THREE.Vector3();
-  const keptIndices: number[] = [];
-
-  for (let i = 0; i < indexAttr.count; i += 3) {
-    const a = indexAttr.getX(i);
-    const b = indexAttr.getX(i + 1);
-    const c = indexAttr.getX(i + 2);
-
-    v0.fromBufferAttribute(posAttr, a).applyMatrix4(mesh.matrixWorld);
-    v1.fromBufferAttribute(posAttr, b).applyMatrix4(mesh.matrixWorld);
-    v2.fromBufferAttribute(posAttr, c).applyMatrix4(mesh.matrixWorld);
-    centroid.copy(v0).add(v1).add(v2).multiplyScalar(1 / 3);
-
-    if (!boxes.some((box) => box.containsPoint(centroid))) {
-      keptIndices.push(a, b, c);
-    }
-  }
-
-  if (keptIndices.length !== indexAttr.count) {
-    geometry.setIndex(keptIndices);
-    geometry.computeBoundingSphere();
-  }
-}
-
-const ORIGINAL_MESH_HITBOXES = ['Bulb', 'Cactus'];
 
 const SECTION_CAMERA_POSES: Record<SectionId, CameraPose> = {
   projects: {
@@ -253,27 +138,32 @@ function resolveHotspot(objectName: string): HotspotDescriptor | null {
       projectId: 'rpi-embedded-node',
     };
   }
-  if (objectName.includes('My_Work_Button') || objectName.includes('Screen')) {
+  if (objectName === 'Screen' || objectName === 'Computer') {
     return {
       label: '[2] Projects — Embedded, Kernel & Systems',
       section: 'projects',
     };
   }
-  if (objectName.includes('About_Button')) {
+  if (
+    objectName === 'Box_1' ||
+    objectName === 'Box_2' ||
+    objectName === 'Box_3' ||
+    objectName === 'Clock'
+  ) {
     return { label: '[1] About Matthaios', section: 'about' };
   }
-  if (objectName.includes('Contact_Button')) {
-    return { label: '[4] Contact', section: 'contact' };
-  }
   if (
-    objectName.includes('Frame_1') ||
-    objectName.includes('Frame_2') ||
-    objectName.includes('Frame_3')
+    objectName === 'Plane.042' ||
+    objectName === 'Plane.045' ||
+    objectName === 'Plane.047'
   ) {
     return { label: '[3] Stack & Skills', section: 'skills' };
   }
-  if (PIANO_KEY_ORDER.some((key) => objectName.includes(key))) {
-    return { label: 'Play Synth Key' };
+  if (objectName === 'Microphone' || objectName === 'Plane.007') {
+    return { label: '[4] Contact', section: 'contact' };
+  }
+  if (objectName === 'Piano') {
+    return { label: 'Play Studio Synth' };
   }
   return null;
 }
@@ -290,63 +180,23 @@ function saveInitialTransform(mesh: THREE.Object3D): void {
   }
 }
 
-function createStaticHitbox(originalObject: THREE.Object3D): THREE.Object3D {
-  saveInitialTransform(originalObject);
-
-  if (ORIGINAL_MESH_HITBOXES.some((name) => originalObject.name.includes(name))) {
-    originalObject.userData.originalObject = originalObject;
-    return originalObject;
-  }
-
-  const currentScale = originalObject.scale.clone();
-  const hasZeroScale =
-    currentScale.x === 0 || currentScale.y === 0 || currentScale.z === 0;
-
-  if (hasZeroScale && originalObject.userData.originalScale instanceof THREE.Vector3) {
-    originalObject.scale.copy(originalObject.userData.originalScale);
-  }
-
-  const box = new THREE.Box3().setFromObject(originalObject);
-  const size = box.getSize(new THREE.Vector3());
-  const center = box.getCenter(new THREE.Vector3());
-
-  if (hasZeroScale) {
-    originalObject.scale.copy(currentScale);
-  }
-
-  const hitboxGeometry = new THREE.BoxGeometry(
-    Math.max(size.x * 1.1, 0.15),
-    Math.max(size.y * 1.75, 0.15),
-    Math.max(size.z * 1.1, 0.15),
-  );
-
-  const hitboxMaterial = new THREE.MeshBasicMaterial({
-    transparent: true,
-    opacity: 0,
-    visible: false,
-  });
-
-  const hitbox = new THREE.Mesh(hitboxGeometry, hitboxMaterial);
-  hitbox.position.copy(center);
-  hitbox.name = `${originalObject.name}_Hitbox`;
-  hitbox.userData.originalObject = originalObject;
-
-  if (originalObject.name.includes('Headphones')) {
-    hitbox.rotation.set(0, Math.PI / 4, 0);
-  }
-
-  return hitbox;
-}
-
 /**
- * Initializes the interactive 3D developer room scene, loaders, shaders,
- * ambient animations, audio, raycasting hotspots, and camera transitions.
+ * Initializes the Three.js developer studio scene with real-time PBR lighting,
+ * soft PCF shadows, procedural Raspberry Pi, interactive hotspots, and
+ * smooth GSAP camera transitions.
  */
-export function createRoomScene(options: RoomSceneOptions): RoomSceneController {
+export function createRoomScene(
+  options: RoomSceneOptions,
+): RoomSceneController {
   if (!isWebGLAvailable()) {
     options.onWebGLError?.();
     return createNoopController();
   }
+
+  const sizes = {
+    width: window.innerWidth,
+    height: window.innerHeight,
+  };
 
   let renderer: THREE.WebGLRenderer;
   try {
@@ -360,13 +210,13 @@ export function createRoomScene(options: RoomSceneOptions): RoomSceneController 
     return createNoopController();
   }
 
-  const sizes = {
-    width: window.innerWidth,
-    height: window.innerHeight,
-  };
-
   renderer.setSize(sizes.width, sizes.height);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
   const darkBgColor = new THREE.Color(DARK_BG_HEX);
@@ -380,35 +230,64 @@ export function createRoomScene(options: RoomSceneOptions): RoomSceneController 
     0.1,
     200,
   );
+  const defaultPose = getDefaultCameraPose(sizes.width);
+  camera.position.set(
+    defaultPose.position.x,
+    defaultPose.position.y,
+    defaultPose.position.z,
+  );
 
-  const OrbitControlsCtor = OrbitControls as unknown as new (
-    object: THREE.Camera,
-    domElement: HTMLElement,
-  ) => OrbitControls;
-  const controls = new OrbitControlsCtor(camera, renderer.domElement);
+  const controls = new OrbitControls(
+    camera,
+    renderer.domElement as unknown as undefined,
+  );
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.05;
   controls.minDistance = 5;
   controls.maxDistance = 45;
   controls.minPolarAngle = 0;
   controls.maxPolarAngle = Math.PI / 2;
   controls.minAzimuthAngle = 0;
   controls.maxAzimuthAngle = Math.PI / 2;
-  controls.enableDamping = true;
-  controls.dampingFactor = 0.05;
-
-  const initialPose = getDefaultCameraPose(sizes.width);
-  camera.position.set(
-    initialPose.position.x,
-    initialPose.position.y,
-    initialPose.position.z,
-  );
   controls.target.set(
-    initialPose.target.x,
-    initialPose.target.y,
-    initialPose.target.z,
+    defaultPose.target.x,
+    defaultPose.target.y,
+    defaultPose.target.z,
   );
   controls.update();
 
-  /** -------------------------- Audio Setup -------------------------- */
+  /** -------------------------- Studio PBR Lighting -------------------------- */
+  const hemiLight = new THREE.HemisphereLight(0x94a3b8, 0x26201a, 0.75);
+  scene.add(hemiLight);
+
+  const keyLight = new THREE.DirectionalLight(0xfef3c7, 1.35);
+  keyLight.position.set(8, 14, 9);
+  keyLight.castShadow = true;
+  keyLight.shadow.mapSize.set(2048, 2048);
+  keyLight.shadow.camera.left = -7.5;
+  keyLight.shadow.camera.right = 7.5;
+  keyLight.shadow.camera.top = 7.5;
+  keyLight.shadow.camera.bottom = -7.5;
+  keyLight.shadow.camera.near = 1;
+  keyLight.shadow.camera.far = 32;
+  keyLight.shadow.bias = -0.0005;
+  keyLight.shadow.normalBias = 0.02;
+  scene.add(keyLight);
+
+  const fillLight = new THREE.DirectionalLight(0x93c5fd, 0.4);
+  fillLight.position.set(-7, 6, 8);
+  scene.add(fillLight);
+
+  // Subtle warm studio accents (under-desk lamp & string lights)
+  const lampLight = new THREE.PointLight(0xfbbf24, 1.4, 6, 1.6);
+  lampLight.position.set(-0.8, 1.6, -2.9);
+  scene.add(lampLight);
+
+  const stringLight = new THREE.PointLight(0xfde68a, 1.1, 7, 1.6);
+  stringLight.position.set(-2.5, 5.5, -1.6);
+  scene.add(stringLight);
+
+  /** -------------------------- Audio Setup (Muted by Default) -------------------------- */
   const audio = createStudioAudio();
 
   /** -------------------------- Loading & Textures -------------------------- */
@@ -425,118 +304,19 @@ export function createRoomScene(options: RoomSceneOptions): RoomSceneController 
   };
 
   const textureLoader = new THREE.TextureLoader(manager);
-  const dracoLoader = new DRACOLoader();
-  dracoLoader.setDecoderPath(`${BASE}draco/`);
-
-  const gltfLoader = new GLTFLoader(manager);
-  gltfLoader.setDRACOLoader(dracoLoader);
-
-  const environmentMap = new THREE.CubeTextureLoader(manager)
-    .setPath(`${BASE}textures/skybox/`)
-    .load(['px.webp', 'nx.webp', 'py.webp', 'ny.webp', 'pz.webp', 'nz.webp']);
-
-  const textureSetPaths = {
-    First: {
-      day: `${BASE}textures/room/day/first_texture_set_day.webp`,
-      night: `${BASE}textures/room/night/first_texture_set_night.webp`,
-    },
-    Second: {
-      day: `${BASE}textures/room/day/second_texture_set_day.webp`,
-      night: `${BASE}textures/room/night/second_texture_set_night.webp`,
-    },
-    Third: {
-      day: `${BASE}textures/room/day/third_texture_set_day.webp`,
-      night: `${BASE}textures/room/night/third_texture_set_night.webp`,
-    },
-    Fourth: {
-      day: `${BASE}textures/room/day/fourth_texture_set_day.webp`,
-      night: `${BASE}textures/room/night/fourth_texture_set_night.webp`,
-    },
-  } as const;
-
-  type TextureSetKey = keyof typeof textureSetPaths;
-
-  const configureRoomTexture = (path: string): THREE.Texture => {
-    const tex = textureLoader.load(path);
-    tex.flipY = false;
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.minFilter = THREE.LinearFilter;
-    tex.magFilter = THREE.LinearFilter;
-    return tex;
-  };
-
-  const loadedTextures = {
-    day: {} as Record<TextureSetKey, THREE.Texture>,
-    night: {} as Record<TextureSetKey, THREE.Texture>,
-  };
-
-  (Object.keys(textureSetPaths) as TextureSetKey[]).forEach((key) => {
-    loadedTextures.day[key] = configureRoomTexture(textureSetPaths[key].day);
-    loadedTextures.night[key] = configureRoomTexture(textureSetPaths[key].night);
+  const terminalScreen = createTerminalScreenTexture();
+  const screenMaterial = new THREE.MeshBasicMaterial({
+    map: terminalScreen.texture,
   });
-
-  const glassMaterial = new THREE.MeshPhysicalMaterial({
-    transmission: 1,
-    opacity: 1,
-    color: 0xfbfbfb,
-    metalness: 0,
-    roughness: 0,
-    ior: 3,
-    thickness: 0.01,
-    specularIntensity: 1,
-    envMap: environmentMap,
-    envMapIntensity: 1,
-    depthWrite: false,
-    specularColor: 0xfbfbfb,
-  });
-
-  const waterMaterial = new THREE.MeshBasicMaterial({
-    color: 0x558bc8,
-    transparent: true,
-    opacity: 0.4,
-    depthWrite: false,
-  });
-
-  const whiteMaterial = new THREE.MeshBasicMaterial({
-    color: 0xffffff,
-  });
-
-  const createMaterialForTextureSet = (
-    textureSetIndex: number,
-  ): THREE.ShaderMaterial => {
-    return new THREE.ShaderMaterial({
-      uniforms: {
-        uDayTexture1: { value: loadedTextures.day.First },
-        uNightTexture1: { value: loadedTextures.night.First },
-        uDayTexture2: { value: loadedTextures.day.Second },
-        uNightTexture2: { value: loadedTextures.night.Second },
-        uDayTexture3: { value: loadedTextures.day.Third },
-        uNightTexture3: { value: loadedTextures.night.Third },
-        uDayTexture4: { value: loadedTextures.day.Fourth },
-        uNightTexture4: { value: loadedTextures.night.Fourth },
-        uMixRatio: { value: 1.0 },
-        uTextureSet: { value: textureSetIndex },
-      },
-      vertexShader: themeVertexShader,
-      fragmentShader: themeFragmentShader,
-    });
-  };
-
-  const roomMaterials: Record<TextureSetKey, THREE.ShaderMaterial> = {
-    First: createMaterialForTextureSet(1),
-    Second: createMaterialForTextureSet(2),
-    Third: createMaterialForTextureSet(3),
-    Fourth: createMaterialForTextureSet(4),
-  };
 
   // Coffee smoke shader
-  const smokeGeometry = new THREE.PlaneGeometry(1, 1, 16, 64);
-  smokeGeometry.translate(0, 0.5, 0);
-  smokeGeometry.scale(0.33, 1, 0.33);
-
   const perlinTexture = textureLoader.load(`${BASE}shaders/perlin.png`);
   perlinTexture.wrapS = THREE.RepeatWrapping;
   perlinTexture.wrapT = THREE.RepeatWrapping;
+
+  const smokeGeometry = new THREE.PlaneGeometry(1, 1, 16, 64);
+  smokeGeometry.translate(0, 0.5, 0);
+  smokeGeometry.scale(0.15, 0.85, 0.15);
 
   const smokeMaterial = new THREE.ShaderMaterial({
     vertexShader: smokeVertexShader,
@@ -551,231 +331,120 @@ export function createRoomScene(options: RoomSceneOptions): RoomSceneController 
   });
 
   const smoke = new THREE.Mesh(smokeGeometry, smokeMaterial);
-  smoke.position.y = 1.83;
+  smoke.position.set(-1.59, 3.35, -0.27);
   scene.add(smoke);
 
-  // Live kernel terminal screen texture
-  const terminalScreen = createTerminalScreenTexture();
-  const screenMaterial = new THREE.MeshBasicMaterial({
-    map: terminalScreen.texture,
-  });
-
   /** -------------------------- Room Model & Meshes -------------------------- */
-  let hourHand: THREE.Mesh | null = null;
-  let minuteHand: THREE.Mesh | null = null;
-  let chairTop: THREE.Mesh | null = null;
-  const xAxisFans: THREE.Mesh[] = [];
-  const yAxisFans: THREE.Mesh[] = [];
-
-  const namedMeshes = new Map<string, THREE.Mesh>();
-  const pianoKeyMeshes = new Map<string, THREE.Mesh>();
-  const objectsNeedingHitboxes: THREE.Mesh[] = [];
+  let chairTop: THREE.Object3D | null = null;
+  let roomRoot: THREE.Group | null = null;
 
   const raycasterObjects: THREE.Object3D[] = [];
   const hitboxToObjectMap = new Map<THREE.Object3D, THREE.Object3D>();
   let currentIntersects: THREE.Intersection[] = [];
   let currentHoveredHitbox: THREE.Object3D | null = null;
 
-  const hasIntroAnimation = (objectName: string): boolean =>
-    INTRO_OBJECT_NAMES.some((name) => objectName.includes(name));
+  const dracoLoader = new DRACOLoader();
+  dracoLoader.setDecoderPath(`${BASE}draco/`);
 
-  gltfLoader.load(`${BASE}models/Room_Portfolio.glb`, (glb) => {
-    let coffeePosition: THREE.Vector3 | null = null;
+  const gltfLoader = new GLTFLoader(manager);
+  gltfLoader.setDRACOLoader(dracoLoader);
+
+  gltfLoader.load(`${BASE}models/Room_Studio.glb`, (glb) => {
+    roomRoot = glb.scene;
+    roomRoot.scale.set(0.96, 0.96, 0.96);
 
     glb.scene.traverse((child) => {
-      if (!(child instanceof THREE.Mesh)) return;
-
-      if (HIDDEN_PROP_NAMES.some((hiddenName) => child.name.includes(hiddenName))) {
-        child.visible = false;
-        return;
-      }
-
-      if (child.name.includes('Chair_Top')) {
+      if (child.name === 'Chair Top') {
         chairTop = child;
         child.userData.initialRotation = child.rotation.clone();
       }
 
-      if (child.name.includes('Hour_Hand')) {
-        hourHand = child;
-        child.userData.initialRotation = child.rotation.clone();
+      if (!(child instanceof THREE.Mesh)) return;
+
+      // Hide leftover fishbowl glass & bubbles sitting above the wooden stool (Y > 1.22)
+      const worldBox = new THREE.Box3().setFromObject(child);
+      const center = worldBox.getCenter(new THREE.Vector3());
+      if (
+        center.x >= -1.35 &&
+        center.x <= -0.05 &&
+        center.y >= 1.22 &&
+        center.y <= 2.2 &&
+        center.z >= 0.55 &&
+        center.z <= 1.75
+      ) {
+        child.visible = false;
+        return;
       }
 
-      if (child.name.includes('Minute_Hand')) {
-        minuteHand = child;
-        child.userData.initialRotation = child.rotation.clone();
-      }
-
-      if (child.name.includes('Coffee')) {
-        coffeePosition = child.position.clone();
-      }
-
-      if (child.name.includes('Hover') || child.name.includes('Key')) {
-        saveInitialTransform(child);
-      }
-
-      // Store intro-animated objects and zero their initial scale
-      for (const introName of INTRO_OBJECT_NAMES) {
-        if (child.name.includes(introName)) {
-          namedMeshes.set(introName, child);
-          if (introName === 'Hanging_Plank_1') {
-            child.scale.set(0, 0, 1);
-          } else {
-            child.scale.set(0, 0, 0);
-          }
-          break;
-        }
-      }
-
-      for (const keyName of PIANO_KEY_ORDER) {
-        if (child.name.includes(keyName)) {
-          pianoKeyMeshes.set(keyName, child);
-          child.scale.set(0, 0, 0);
-          child.userData.initialPosition = child.position.clone();
-          break;
-        }
-      }
-
-      // Assign materials
-      if (child.name.includes('Water')) {
-        child.material = waterMaterial;
-      } else if (child.name.includes('Glass')) {
-        child.material = glassMaterial;
-      } else if (child.name.includes('Bubble')) {
-        child.material = whiteMaterial;
-      } else if (child.name.includes('Screen')) {
+      // Enable soft shadows on all non-glass / non-screen meshes
+      const matName =
+        child.material instanceof THREE.Material ? child.material.name : '';
+      if (child.name === 'Screen') {
         child.material = screenMaterial;
-        saveInitialTransform(child);
-      } else {
-        (Object.keys(textureSetPaths) as TextureSetKey[]).forEach((key) => {
-          if (child.name.includes(key)) {
-            child.material = roomMaterials[key];
-            if (child.name === key) {
-              stripTrianglesInBoxes(child, MERGED_REMOVAL_BOXES);
-            }
-            if (child.name.includes('Fan')) {
-              if (child.name.includes('Fan_2') || child.name.includes('Fan_4')) {
-                xAxisFans.push(child);
-              } else {
-                yAxisFans.push(child);
-              }
-            }
-          }
+        child.castShadow = false;
+        child.receiveShadow = false;
+      } else if (matName === 'Glass') {
+        child.material = new THREE.MeshPhysicalMaterial({
+          color: 0xe2e8f0,
+          transparent: true,
+          opacity: 0.25,
+          roughness: 0.08,
+          metalness: 0.1,
+          depthWrite: false,
         });
+        child.castShadow = false;
+        child.receiveShadow = false;
+      } else if (matName === 'Lightbulb top') {
+        child.material = new THREE.MeshStandardMaterial({
+          color: 0xfde68a,
+          emissive: new THREE.Color(0xfbbf24),
+          emissiveIntensity: 1.2,
+          roughness: 0.3,
+        });
+      } else {
+        child.castShadow = true;
+        child.receiveShadow = true;
       }
 
-      // Register raycaster hitboxes (including Screen)
-      if (child.name.includes('Raycaster') || child.name.includes('Screen')) {
-        if (hasIntroAnimation(child.name)) {
-          child.userData.originalScale = new THREE.Vector3(1, 1, 1);
-          objectsNeedingHitboxes.push(child);
-        } else {
-          const raycastObject = createStaticHitbox(child);
-          if (raycastObject !== child) {
-            scene.add(raycastObject);
-          }
-          raycasterObjects.push(raycastObject);
-          hitboxToObjectMap.set(raycastObject, child);
-        }
+      if (child.name === 'Plane.007') {
+        // Coffee mug world position for steam
+        const worldPos = new THREE.Vector3();
+        child.getWorldPosition(worldPos);
+        smoke.position.set(worldPos.x, worldPos.y + 0.2, worldPos.z);
+      }
+
+      const hotspot = resolveHotspot(child.name);
+      if (hotspot) {
+        saveInitialTransform(child);
+        raycasterObjects.push(child);
+        hitboxToObjectMap.set(child, child);
       }
     });
-
-    if (coffeePosition) {
-      const pos = coffeePosition as THREE.Vector3;
-      smoke.position.set(pos.x, pos.y + 0.2, pos.z);
-    }
 
     scene.add(glb.scene);
   });
 
   // Procedural 3D Raspberry Pi sitting flush on top of the wooden stool (-0.71, 1.21, 1.14)
-  const studioAmbient = new THREE.AmbientLight(0xf1f5f9, 1.45);
-  const studioKeyLight = new THREE.DirectionalLight(0xfffbeb, 1.65);
-  studioKeyLight.position.set(5, 9, 6);
-  scene.add(studioAmbient, studioKeyLight);
-
   const raspberryPi = createRaspberryPiModel(new THREE.Vector3(-0.71, 1.21, 1.14));
+  raspberryPi.group.traverse((obj) => {
+    if (obj instanceof THREE.Mesh) {
+      obj.castShadow = true;
+      obj.receiveShadow = true;
+    }
+  });
   scene.add(raspberryPi.group);
   scene.add(raspberryPi.hitbox);
   raycasterObjects.push(raspberryPi.hitbox);
   hitboxToObjectMap.set(raspberryPi.hitbox, raspberryPi.group);
 
-  const createDelayedHitboxes = (): void => {
-    objectsNeedingHitboxes.forEach((child) => {
-      const raycastObject = createStaticHitbox(child);
-      if (raycastObject !== child) {
-        scene.add(raycastObject);
-      }
-      raycasterObjects.push(raycastObject);
-      hitboxToObjectMap.set(raycastObject, child);
-    });
-    objectsNeedingHitboxes.length = 0;
-  };
-
-  /** -------------------------- Intro Animation -------------------------- */
-  const animateMeshGroup = (
-    names: string[],
-    overlap: string,
-    delay = 0,
-  ): void => {
-    const tl = gsap.timeline({
-      defaults: { duration: 0.8, ease: 'back.out(1.8)' },
-    });
-    tl.timeScale(0.8);
-
-    names.forEach((name, idx) => {
-      const mesh = namedMeshes.get(name);
-      if (!mesh) return;
-      const posParam = idx === 0 ? undefined : overlap;
-      tl.to(
-        mesh.scale,
-        {
-          x: 1,
-          y: 1,
-          z: 1,
-          delay: idx === 0 ? delay : 0,
-        },
-        posParam,
-      );
-    });
-  };
-
   const playIntro = (): void => {
-    animateMeshGroup(
-      [
-        'Hanging_Plank_1',
-        'Hanging_Plank_2',
-        'My_Work_Button',
-        'About_Button',
-        'Contact_Button',
-      ],
-      '-=0.55',
-    );
-    animateMeshGroup(['Frame_1', 'Frame_2', 'Frame_3'], '-=0.5');
-    animateMeshGroup(['Box_1', 'Box_2', 'Box_3'], '-=0.5');
-    animateMeshGroup(['Lamp'], '-=0.5', 0.2);
-
-    // Piano keys cascade + delayed hitboxes
-    const pianoTl = gsap.timeline({
-      defaults: { duration: 0.4, ease: 'back.out(1.8)' },
-      onComplete: () => {
-        window.setTimeout(createDelayedHitboxes, 1950);
-      },
-    });
-    pianoTl.timeScale(1.2);
-
-    PIANO_KEY_ORDER.forEach((keyName, index) => {
-      const keyMesh = pianoKeyMeshes.get(keyName);
-      if (
-        !keyMesh ||
-        !(keyMesh.userData.initialPosition instanceof THREE.Vector3)
-      ) {
-        return;
-      }
-      const baseY = keyMesh.userData.initialPosition.y;
-      pianoTl
-        .to(keyMesh.position, { y: baseY + 0.2 }, index * 0.1)
-        .to(keyMesh.scale, { x: 1, y: 1, z: 1 }, '<')
-        .to(keyMesh.position, { y: baseY }, '>-0.2');
+    if (!roomRoot) return;
+    gsap.to(roomRoot.scale, {
+      x: 1,
+      y: 1,
+      z: 1,
+      duration: 0.85,
+      ease: 'power3.out',
     });
   };
 
@@ -783,123 +452,56 @@ export function createRoomScene(options: RoomSceneOptions): RoomSceneController 
   const tooltipEl = document.getElementById('hotspot-tooltip');
   const tooltipLabelEl = document.getElementById('hotspot-tooltip-label');
 
-  const updateTooltip = (
-    label: string | null,
-    clientX?: number,
-    clientY?: number,
-  ): void => {
+  const updateTooltip = (label: string | null, x = 0, y = 0): void => {
     if (!tooltipEl || !tooltipLabelEl) return;
     if (!label) {
       tooltipEl.hidden = true;
       return;
     }
-
     tooltipLabelEl.textContent = label;
     tooltipEl.hidden = false;
-
-    if (clientX !== undefined && clientY !== undefined) {
-      const margin = 16;
-      const maxLeft = Math.max(margin, window.innerWidth - 280);
-      const maxTop = Math.max(margin, window.innerHeight - 60);
-      const left = Math.min(maxLeft, Math.max(margin, clientX + 16));
-      const top = Math.min(maxTop, Math.max(margin, clientY - 14));
-      tooltipEl.style.left = `${left}px`;
-      tooltipEl.style.top = `${top}px`;
-    }
+    const tx = Math.min(x + 14, window.innerWidth - 240);
+    const ty = Math.max(y - 36, 16);
+    tooltipEl.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
   };
 
   const playHoverAnimation = (
-    objectHitbox: THREE.Object3D,
+    hitbox: THREE.Object3D,
     isHovering: boolean,
   ): void => {
-    const object = hitboxToObjectMap.get(objectHitbox);
+    const object = hitboxToObjectMap.get(hitbox);
     if (!object) return;
 
-    saveInitialTransform(object);
-    const initialScale = object.userData.initialScale as THREE.Vector3;
-    const initialPosition = object.userData.initialPosition as THREE.Vector3;
-    const initialRotation = object.userData.initialRotation as THREE.Euler;
+    const initialScale = object.userData.initialScale as
+      | THREE.Vector3
+      | undefined;
+    const initialPosition = object.userData.initialPosition as
+      | THREE.Vector3
+      | undefined;
+    if (!initialScale || !initialPosition) return;
 
-    gsap.killTweensOf(object.scale);
-    gsap.killTweensOf(object.rotation);
-    gsap.killTweensOf(object.position);
-
-    if (object.name.includes('Coffee')) {
-      gsap.killTweensOf(smoke.scale);
-      gsap.to(smoke.scale, {
-        x: isHovering ? 1.4 : 1,
-        y: isHovering ? 1.4 : 1,
-        z: isHovering ? 1.4 : 1,
-        duration: isHovering ? 0.5 : 0.3,
+    if (object.name.includes('Raspberry_Pi')) {
+      gsap.to(object.scale, {
+        x: initialScale.x * (isHovering ? 1.08 : 1),
+        y: initialScale.y * (isHovering ? 1.08 : 1),
+        z: initialScale.z * (isHovering ? 1.08 : 1),
+        duration: 0.3,
         ease: 'back.out(2)',
       });
-    }
-
-    let hoverScale = 1.4;
-    if (object.name.includes('Fish')) hoverScale = 1.2;
-    if (object.name.includes('Screen')) hoverScale = 1.03;
-
-    if (isHovering) {
+      gsap.to(object.position, {
+        y: initialPosition.y + (isHovering ? 0.04 : 0),
+        duration: 0.3,
+        ease: 'back.out(2)',
+      });
+    } else if (object.name !== 'Screen' && object.name !== 'Computer') {
+      const hoverScale = isHovering ? 1.08 : 1;
       gsap.to(object.scale, {
         x: initialScale.x * hoverScale,
         y: initialScale.y * hoverScale,
         z: initialScale.z * hoverScale,
-        duration: 0.5,
-        ease: 'back.out(2)',
-      });
-
-      if (object.name.includes('About_Button')) {
-        gsap.to(object.rotation, {
-          x: initialRotation.x - Math.PI / 10,
-          duration: 0.5,
-          ease: 'back.out(2)',
-        });
-      } else if (
-        object.name.includes('Contact_Button') ||
-        object.name.includes('My_Work_Button')
-      ) {
-        gsap.to(object.rotation, {
-          x: initialRotation.x + Math.PI / 10,
-          duration: 0.5,
-          ease: 'back.out(2)',
-        });
-      }
-
-      if (object.name.includes('Raspberry_Pi')) {
-        gsap.to(object.position, {
-          y: initialPosition.y + 0.04,
-          duration: 0.4,
-          ease: 'back.out(2)',
-        });
-      }
-    } else {
-      gsap.to(object.scale, {
-        x: initialScale.x,
-        y: initialScale.y,
-        z: initialScale.z,
         duration: 0.3,
         ease: 'back.out(2)',
       });
-
-      if (
-        object.name.includes('About_Button') ||
-        object.name.includes('Contact_Button') ||
-        object.name.includes('My_Work_Button')
-      ) {
-        gsap.to(object.rotation, {
-          x: initialRotation.x,
-          duration: 0.3,
-          ease: 'back.out(2)',
-        });
-      }
-
-      if (object.name.includes('Raspberry_Pi')) {
-        gsap.to(object.position, {
-          y: initialPosition.y,
-          duration: 0.3,
-          ease: 'back.out(2)',
-        });
-      }
     }
   };
 
@@ -910,6 +512,7 @@ export function createRoomScene(options: RoomSceneOptions): RoomSceneController 
   let interactionPaused = true;
   let renderPaused = false;
   let touchHappened = false;
+  let pianoNoteCounter = 0;
 
   const clearHoverState = (): void => {
     if (currentHoveredHitbox) {
@@ -928,31 +531,12 @@ export function createRoomScene(options: RoomSceneOptions): RoomSceneController 
     const object = hitboxToObjectMap.get(hitbox);
     if (!object) return;
 
-    // Piano key interaction
-    for (let keyIndex = 0; keyIndex < PIANO_KEY_ORDER.length; keyIndex++) {
-      const keyName = PIANO_KEY_ORDER[keyIndex];
-      if (object.name.includes(keyName)) {
-        audio.playPianoKey(keyIndex);
-
-        const initialRotation = object.userData.initialRotation as
-          | THREE.Euler
-          | undefined;
-        if (initialRotation) {
-          gsap.to(object.rotation, {
-            x: initialRotation.x + Math.PI / 42,
-            duration: 0.4,
-            ease: 'back.out(2)',
-            onComplete: () => {
-              gsap.to(object.rotation, {
-                x: initialRotation.x,
-                duration: 0.25,
-                ease: 'back.out(2)',
-              });
-            },
-          });
-        }
-        return;
-      }
+    if (object.name === 'Piano') {
+      const pentatonic = [0, 2, 4, 7, 9, 12, 14, 16];
+      const note = pentatonic[pianoNoteCounter % pentatonic.length];
+      pianoNoteCounter += 1;
+      audio.playPianoKey(note);
+      return;
     }
 
     const hotspot = resolveHotspot(object.name);
@@ -962,8 +546,6 @@ export function createRoomScene(options: RoomSceneOptions): RoomSceneController 
 
     if (hotspot.section) {
       options.onOpenSection?.(hotspot.section, hotspot.projectId);
-    } else if (hotspot.externalUrl) {
-      window.open(hotspot.externalUrl, '_blank', 'noopener,noreferrer');
     }
   };
 
@@ -1028,22 +610,38 @@ export function createRoomScene(options: RoomSceneOptions): RoomSceneController 
 
   const setTheme = (mode: ThemeMode): void => {
     currentTheme = mode;
-    const targetMix = mode === 'dark' ? 1 : 0;
-    const targetBg = mode === 'dark' ? darkBgColor : lightBgColor;
-
-    Object.values(roomMaterials).forEach((material) => {
-      gsap.to(material.uniforms.uMixRatio, {
-        value: targetMix,
-        duration: 1.5,
-        ease: 'power2.inOut',
-      });
-    });
+    const isDark = mode === 'dark';
+    const targetBg = isDark ? darkBgColor : lightBgColor;
 
     gsap.to(sceneBgColor, {
       r: targetBg.r,
       g: targetBg.g,
       b: targetBg.b,
-      duration: 1.5,
+      duration: 1.0,
+      ease: 'power2.inOut',
+    });
+
+    gsap.to(hemiLight, {
+      intensity: isDark ? 0.75 : 1.35,
+      duration: 1.0,
+      ease: 'power2.inOut',
+    });
+
+    gsap.to(keyLight, {
+      intensity: isDark ? 1.35 : 2.15,
+      duration: 1.0,
+      ease: 'power2.inOut',
+    });
+
+    gsap.to(lampLight, {
+      intensity: isDark ? 1.4 : 0.25,
+      duration: 1.0,
+      ease: 'power2.inOut',
+    });
+
+    gsap.to(stringLight, {
+      intensity: isDark ? 1.1 : 0.2,
+      duration: 1.0,
       ease: 'power2.inOut',
     });
 
@@ -1089,16 +687,6 @@ export function createRoomScene(options: RoomSceneOptions): RoomSceneController 
   let rafId = 0;
   let disposed = false;
 
-  const updateClockHands = (): void => {
-    if (!hourHand || !minuteHand) return;
-    const now = new Date();
-    const hours = now.getHours() % 12;
-    const minutes = now.getMinutes();
-    const seconds = now.getSeconds();
-    minuteHand.rotation.x = -((minutes + seconds / 60) * ((Math.PI * 2) / 60));
-    hourHand.rotation.x = -((hours + minutes / 60) * ((Math.PI * 2) / 12));
-  };
-
   const renderFrame = (timestamp: number): void => {
     if (disposed) return;
     rafId = window.requestAnimationFrame(renderFrame);
@@ -1110,19 +698,11 @@ export function createRoomScene(options: RoomSceneOptions): RoomSceneController 
     terminalScreen.update(elapsedTime);
     raspberryPi.update(elapsedTime);
     controls.update();
-    updateClockHands();
-
-    xAxisFans.forEach((fan) => {
-      fan.rotation.x -= 0.04;
-    });
-    yAxisFans.forEach((fan) => {
-      fan.rotation.y -= 0.04;
-    });
 
     if (chairTop && chairTop.userData.initialRotation instanceof THREE.Euler) {
       const t = timestamp * 0.001;
       const offset =
-        (Math.PI / 8) * Math.sin(t * 0.5) * (1 - Math.abs(Math.sin(t * 0.5)) * 0.3);
+        (Math.PI / 14) * Math.sin(t * 0.5) * (1 - Math.abs(Math.sin(t * 0.5)) * 0.3);
       chairTop.rotation.y = chairTop.userData.initialRotation.y + offset;
     }
 
@@ -1139,13 +719,7 @@ export function createRoomScene(options: RoomSceneOptions): RoomSceneController 
             playHoverAnimation(currentHoveredHitbox, false);
           }
           currentHoveredHitbox = hitObject;
-          if (
-            hitObject.name.includes('Hover') ||
-            originalObj?.name.includes('Hover') ||
-            originalObj?.name.includes('Screen')
-          ) {
-            playHoverAnimation(hitObject, true);
-          }
+          playHoverAnimation(hitObject, true);
         }
 
         const hotspot = originalObj ? resolveHotspot(originalObj.name) : null;
@@ -1156,9 +730,6 @@ export function createRoomScene(options: RoomSceneOptions): RoomSceneController 
             lastPointerClient.x,
             lastPointerClient.y,
           );
-        } else if (hitObject.name.includes('Pointer')) {
-          document.body.style.cursor = 'pointer';
-          updateTooltip(null);
         } else {
           document.body.style.cursor = 'default';
           updateTooltip(null);
